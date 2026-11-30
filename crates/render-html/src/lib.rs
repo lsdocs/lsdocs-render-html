@@ -22,9 +22,9 @@
 //!
 //! | Setting | Default | Meaning |
 //! |---|---|---|
-//! | `theme` | `"default"` | A built-in theme's name, else a theme directory, relative to the site directory. |
+//! | `theme` | `"default"` | A built-in theme's name, else a theme directory, relative to the project directory. |
 //! | `theme_settings` | none | Settings for the theme, each declared (with its default) in the theme's `theme.toml`. |
-//! | `overrides` | none | A directory (relative to the site directory) whose `templates/` and `assets/` are layered on the theme's, file by file. |
+//! | `overrides` | none | A directory (relative to the project directory) whose `templates/` and `assets/` are layered on the theme's, file by file. |
 //! | `heading_anchors` | `true` | Add a `#` link to each heading with an id. |
 //! | `sitemap` | `true` | Write `sitemap.xml`. Without an absolute `base_url`, `true` given explicitly is a warning. |
 //!
@@ -47,7 +47,7 @@
 //! | `page.nav` | Site navigation from `transform-nav`, if it ran (`items`, `prev`, `next`). |
 //! | `page.toc` | The page's sections from `transform-toc`, if any (`[{id, title, level, children}]`). |
 //! | `page.previous`, `page.next` | The neighboring pages in the navigation (`title`, `source`), if any. |
-//! | `site.title`, `site.base_url` | From the site config. |
+//! | `site.title`, `site.base_url` | From `[site]` in `lsdocs.toml`. |
 //! | `theme` | The theme's settings: its defaults, with `theme_settings` on top. |
 //! | `lsdocs.version` | lsdocs' version. |
 //! | `search_index` | `_lsdocs/search.json`, if the theme uses search (`search = true` in its `theme.toml`). |
@@ -100,8 +100,8 @@ use std::sync::{Arc, OnceLock};
 use lsdocs_plugin_sdk::config::{Kind, recommended, settings_toml_keys};
 use lsdocs_plugin_sdk::doctree::Document;
 use lsdocs_plugin_sdk::protocol::{
-    ConfigInfo, Diagnostic, OutputFile, RenderParams, RenderResult, RenderTransformAllParams,
-    RenderTransformAllResult, Severity, SiteInfo,
+    ConfigInfo, Diagnostic, OutputFile, ProjectInfo, RenderParams, RenderResult,
+    RenderTransformAllParams, RenderTransformAllResult, Severity, SiteInfo,
 };
 use lsdocs_plugin_sdk::{Context, Plugin, PluginError, PluginResult, Renderer, relative_path};
 use minijinja::value::Serde;
@@ -167,13 +167,13 @@ pub fn plugin() -> Plugin {
 /// depend on them. If they cannot be loaded, nothing is cached (rendering
 /// will report the error).
 fn cache_key(setup: &lsdocs_plugin_sdk::Setup) -> Option<String> {
-    let theme = load_theme(&setup.settings, &setup.params.site).ok()?;
+    let theme = load_theme(&setup.settings, &setup.params.project).ok()?;
     Some(format!("theme {}", theme.digest()))
 }
 
 /// Loads the theme the settings name, with their overrides.
-fn load_theme(settings: &Json, site: &SiteInfo) -> Result<Theme, String> {
-    let root = Path::new(site.root.as_deref().unwrap_or_default());
+fn load_theme(settings: &Json, project: &ProjectInfo) -> Result<Theme, String> {
+    let root = Path::new(project.root.as_deref().unwrap_or_default());
     let spec = settings
         .get("theme")
         .and_then(|t| t.as_str())
@@ -206,8 +206,8 @@ impl Html {
         self.prepared
             .get_or_init(|| {
                 let file = settings_file(ctx.config());
-                let theme =
-                    load_theme(ctx.settings(), ctx.site()).map_err(|e| format!("{file}: {e}"))?;
+                let theme = load_theme(ctx.settings(), ctx.project())
+                    .map_err(|e| format!("{file}: {e}"))?;
                 Prepared::new(&theme, ctx.settings().get("theme_settings"), &file)
             })
             .as_ref()
@@ -719,9 +719,9 @@ mod tests {
         let setup = lsdocs_plugin_sdk::testing::setup(
             &plugin,
             InitializeParams {
-                site: SiteInfo {
+                project: ProjectInfo {
                     root: Some(root.to_string_lossy().into_owned()),
-                    ..SiteInfo::default()
+                    ..ProjectInfo::default()
                 },
                 config: ConfigInfo {
                     dir: config.to_string_lossy().into_owned(),
@@ -858,9 +858,9 @@ mod tests {
         let init = |options: serde_json::Value| {
             lsdocs_plugin_sdk::Setup::with_settings(
                 InitializeParams {
-                    site: SiteInfo {
+                    project: ProjectInfo {
                         root: Some(dir.to_string_lossy().into_owned()),
-                        ..SiteInfo::default()
+                        ..ProjectInfo::default()
                     },
                     ..InitializeParams::default()
                 },
