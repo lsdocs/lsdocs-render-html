@@ -1,7 +1,8 @@
 # lsdocs-render-html
 
-Part of [lsdocs](https://github.com/lsdocs), a static-site generator whose
-parsers, transformers and renderers are plugins.
+Part of [lsdocs](https://github.com/lsdocs), a documentation processor
+built on an LSP-style protocol, whose parsers, transformers and renderers
+are plugins.
 
 `crates/render-html` (`lsdocs-render-html`, builtin `render-html`): the
 HTML renderer. Page bodies follow the `lsd-` markup contract; themes are
