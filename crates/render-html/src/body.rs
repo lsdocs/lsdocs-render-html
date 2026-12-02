@@ -502,6 +502,10 @@ fn render(opts: &Page<'_>, node: &Node, out: &mut String) {
         }
         Node::Caption(n) => wrap(opts, "figcaption", "", &n.children, out, true),
         Node::Anchor(n) => out.push_str(&format!("<span id=\"{}\"></span>", escape(&n.id))),
+        Node::ObjectTarget(n) => out.push_str(&format!("<span id=\"{}\"></span>", escape(&n.id))),
+        // Left by every resolver (the host normally unwraps these and
+        // reports them): its text, unlinked.
+        Node::PendingReference(n) => children(opts, &n.children, out),
         // Highlighted code from `transform-highlight`: its HTML as is.
         Node::Custom(n)
             if n.kind == "highlight" && n.attrs.get("html").is_some_and(|h| h.is_string()) =>
@@ -659,6 +663,35 @@ mod tests {
         let mut doc = Document::new("a.md");
         doc.children = nodes;
         body(&doc, &Options::default())
+    }
+
+    #[test]
+    fn object_target_renders_as_an_anchor() {
+        use lsdocs_plugin_sdk::doctree::ObjectTarget;
+        let html = render_nodes(vec![Node::ObjectTarget(ObjectTarget {
+            id: "os-path-join".into(),
+            domain: "py".into(),
+            kind: "function".into(),
+            name: "os.path.join".into(),
+            ..ObjectTarget::default()
+        })]);
+        assert_eq!(html.trim(), "<span id=\"os-path-join\"></span>");
+    }
+
+    #[test]
+    fn pending_reference_renders_its_children() {
+        use lsdocs_plugin_sdk::doctree::PendingReference;
+        let html = render_nodes(vec![Node::Paragraph(Paragraph {
+            children: vec![Node::PendingReference(PendingReference {
+                domain: "py".into(),
+                role: "func".into(),
+                target: "f".into(),
+                children: vec![text("f()")],
+                ..PendingReference::default()
+            })],
+            ..Paragraph::default()
+        })]);
+        assert_eq!(html.trim(), "<p>f()</p>");
     }
 
     #[test]
