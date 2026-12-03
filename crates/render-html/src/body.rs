@@ -359,13 +359,20 @@ fn render(opts: &Page<'_>, node: &Node, out: &mut String) {
     match node {
         Node::Section(n) => {
             out.push_str(&format!("<section{}>\n", id_attr(&n.id)));
-            let rest = match n.children.split_first() {
+            let mut rest = match n.children.split_first() {
                 Some((Node::Heading(h), rest)) => {
                     heading(opts, h, n.id.as_deref(), out);
                     rest
                 }
                 _ => &n.children[..],
             };
+            // A label on the section shares its id, which is already on
+            // the `<section>`.
+            if let Some((Node::ObjectTarget(t), tail)) = rest.split_first()
+                && n.id.as_deref() == Some(t.id.as_str())
+            {
+                rest = tail;
+            }
             children(opts, rest, out);
             out.push_str("</section>\n");
         }
@@ -676,6 +683,31 @@ mod tests {
             ..ObjectTarget::default()
         })]);
         assert_eq!(html.trim(), "<span id=\"os-path-join\"></span>");
+    }
+
+    #[test]
+    fn section_label_does_not_repeat_the_section_id() {
+        use lsdocs_plugin_sdk::doctree::{Heading, ObjectTarget, Section};
+        let html = render_nodes(vec![Node::Section(Section {
+            id: Some("intro".into()),
+            children: vec![
+                Node::Heading(Heading {
+                    level: 1,
+                    children: vec![text("Introduction")],
+                    ..Heading::default()
+                }),
+                Node::ObjectTarget(ObjectTarget {
+                    id: "intro".into(),
+                    domain: "std".into(),
+                    kind: "label".into(),
+                    name: "intro".into(),
+                    display: Some("Introduction".into()),
+                    ..ObjectTarget::default()
+                }),
+            ],
+            ..Section::default()
+        })]);
+        assert_eq!(html.matches("id=\"intro\"").count(), 1, "{html}");
     }
 
     #[test]
