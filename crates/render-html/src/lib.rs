@@ -63,9 +63,8 @@
 //! theme's modules import each other by their plain relative names.
 //!
 //! Assets are written to `_lsdocs/`, each name carrying a hash of the
-//! file's contents (`_lsdocs/js/main.1a2b3c4d.js`), at the
-//! `render/transform/all` request; templates refer to them through
-//! `asset()` only.
+//! file's contents (`_lsdocs/js/main.1a2b3c4d.js`), by the hook `files`
+//! (see below); templates refer to them through `asset()` only.
 //!
 //! The body's markup is a contract with themes: classes and data
 //! attributes prefixed `lsd-`, listed in `docs/content/reference/html-markup.md`.
@@ -90,18 +89,26 @@
 //! `search: false`. Each page's entry travels in its render result's
 //! `data`, so cached pages keep theirs.
 //!
-//! After every page is rendered, the plugin writes `sitemap.xml` (via the
-//! `render/transform/all` request) if the site has an absolute `base_url`. Pages
-//! whose front matter says `sitemap: false` are left out.
+//! After every page is rendered, the plugin writes `sitemap.xml` if the
+//! site has an absolute `base_url`. Pages whose front matter says
+//! `sitemap: false` are left out.
+//!
+//! Pages are rendered by the `render` request, which is not a hook. The
+//! files no single page makes (the assets, the search index and the
+//! sitemap) are written by one hook, `files`: project scope, stage
+//! `assemble`, reading the host's `pages` export (every rendered page,
+//! with its metadata and its render result's `data`) and writing no data
+//! item, only output files.
 
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
 use lsdocs_plugin_sdk::config::{Kind, recommended, settings_toml_keys};
 use lsdocs_plugin_sdk::doctree::Document;
+use lsdocs_plugin_sdk::hooks::{Hook, ProjectOutput, RunProject, Whole};
 use lsdocs_plugin_sdk::protocol::{
-    ConfigInfo, Diagnostic, OutputFile, ProjectInfo, RenderParams, RenderResult,
-    RenderTransformAllParams, RenderTransformAllResult, Severity, SiteInfo,
+    ConfigInfo, Diagnostic, OutputFile, ProjectInfo, RenderParams, RenderResult, RenderedPage,
+    Severity, SiteInfo, Stage,
 };
 use lsdocs_plugin_sdk::{Context, Plugin, PluginError, PluginResult, Renderer, relative_path};
 use minijinja::value::Serde;
@@ -125,8 +132,13 @@ const TEMPLATE_NAME: &str = "page.html";
 /// A settings value (JSON-like).
 type Json = lsdocs_plugin_sdk::doctree::Value;
 
+/// The rendered pages, the host's export to `assemble` hooks.
+const PAGES: Whole<Vec<RenderedPage>> = Whole::new("pages");
+
 /// The plugin, as registered with the host.
 pub fn plugin() -> Plugin {
+    // The renderer and the hook `files` share the prepared theme.
+    let html = Html::default();
     Plugin::new("render-html", env!("CARGO_PKG_VERSION"))
         .settings(|c| {
             let mut loaded = settings_toml_keys(
@@ -159,7 +171,15 @@ pub fn plugin() -> Plugin {
                 .extend(watched.iter().map(|p| p.to_string_lossy().into_owned()));
             Ok(loaded)
         })
-        .renderer(Html::default())
+        .renderer(html.clone())
+        .hook(
+            // Every rendered page in, output files out: it writes no
+            // export, metadata or document.
+            Hook::project("files", Stage::Assemble)
+                .reads_export(&PAGES)
+                .writes_nothing(),
+            Files { html },
+        )
         .cache_key(cache_key)
 }
 
@@ -194,10 +214,10 @@ fn settings_file(config: &ConfigInfo) -> String {
 }
 
 /// The HTML renderer. The theme is loaded on first use, since it comes
-/// from the plugin's settings.
-#[derive(Debug, Default)]
+/// from the plugin's settings. Clones share the loaded theme.
+#[derive(Debug, Default, Clone)]
 pub struct Html {
-    prepared: OnceLock<Result<Prepared, String>>,
+    prepared: Arc<OnceLock<Result<Prepared, String>>>,
 }
 
 impl Html {
@@ -213,34 +233,29 @@ impl Html {
             .as_ref()
             .map_err(|e| PluginError::new(e.clone()))
     }
-}
 
-impl Renderer for Html {
-    const RENDERS_ALL: bool = true;
-
-    fn formats(&self) -> Vec<String> {
-        vec!["html".into()]
-    }
-
-    async fn render_all(
+    /// The files no single page makes, from every rendered page: the
+    /// theme's assets, the search index (if the theme uses search) and
+    /// the sitemap (if wanted and possible).
+    fn files(
         &self,
-        params: RenderTransformAllParams,
+        pages: &[RenderedPage],
         ctx: &Context,
-    ) -> PluginResult<RenderTransformAllResult> {
+        out: &mut ProjectOutput,
+    ) -> PluginResult<()> {
         let prepared = self.prepared(ctx)?;
-        let mut result = RenderTransformAllResult {
-            files: prepared.files(),
-            diagnostics: vec![],
-        };
+        for file in prepared.files() {
+            out.file(file);
+        }
         if prepared.search {
-            result.files.push(OutputFile {
+            out.file(OutputFile {
                 path: search::PATH.into(),
-                output: search::index(&params).into_bytes(),
+                output: search::index(pages).into_bytes(),
             });
         }
         let wanted = ctx.settings().get("sitemap").and_then(|v| v.as_bool());
         if wanted == Some(false) {
-            return Ok(result);
+            return Ok(());
         }
         let base = ctx
             .site()
@@ -248,11 +263,11 @@ impl Renderer for Html {
             .as_deref()
             .filter(|url| url.starts_with("https://") || url.starts_with("http://"));
         match base {
-            Some(base) => result.files.push(OutputFile {
+            Some(base) => out.file(OutputFile {
                 path: "sitemap.xml".into(),
-                output: sitemap(base, &params).into_bytes(),
+                output: sitemap(base, pages).into_bytes(),
             }),
-            None if wanted == Some(true) => result.diagnostics.push(Diagnostic {
+            None if wanted == Some(true) => out.diagnostic(Diagnostic {
                 severity: Severity::Warning,
                 message: "the sitemap needs an absolute `base_url` (http:// or https://); \
                           not writing sitemap.xml"
@@ -262,7 +277,25 @@ impl Renderer for Html {
             }),
             None => {}
         }
-        Ok(result)
+        Ok(())
+    }
+}
+
+/// The hook `files`: writes [`Html::files`] after rendering.
+struct Files {
+    html: Html,
+}
+
+impl RunProject for Files {
+    async fn run(&self, out: &mut ProjectOutput, ctx: &Context) -> PluginResult<()> {
+        let pages = ctx.read(&PAGES)?;
+        self.html.files(&pages, ctx, out)
+    }
+}
+
+impl Renderer for Html {
+    fn formats(&self) -> Vec<String> {
+        vec!["html".into()]
     }
 
     async fn render(&self, params: RenderParams, ctx: &Context) -> PluginResult<RenderResult> {
@@ -280,7 +313,7 @@ impl Renderer for Html {
             extension: "html".into(),
             diagnostics: vec![],
             // The page's entry in the search index, cached with the page
-            // and handed back at `render/transform/all`.
+            // and handed back in the `pages` export to the hook `files`.
             data: if prepared.search {
                 search::entry(&params.document)
             } else {
@@ -477,13 +510,13 @@ pub fn page(doc: &Document, site: &SiteInfo) -> Result<String, String> {
 
 /// A sitemap (sitemaps.org protocol) of the rendered pages, with URLs under
 /// `base`. `index.html` pages are listed by their directory URL.
-pub fn sitemap(base: &str, params: &RenderTransformAllParams) -> String {
+pub fn sitemap(base: &str, pages: &[RenderedPage]) -> String {
     let base = base.trim_end_matches('/');
     let mut out = String::from(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
          <urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n",
     );
-    for page in &params.pages {
+    for page in pages {
         if page.metadata.get("sitemap").and_then(|v| v.as_bool()) == Some(false) {
             continue;
         }
@@ -520,7 +553,9 @@ mod tests {
     #![allow(clippy::unwrap_used)]
     use super::*;
     use lsdocs_plugin_sdk::doctree::{Heading, Link, Node, Paragraph, text};
-    use lsdocs_plugin_sdk::protocol::InitializeParams;
+    use lsdocs_plugin_sdk::protocol::{
+        ExportParams, HookProjectParams, HookProjectResult, InitializeParams,
+    };
     use std::path::PathBuf;
 
     fn site() -> SiteInfo {
@@ -809,25 +844,21 @@ mod tests {
 
     #[test]
     fn sitemaps_list_page_urls() {
-        use lsdocs_plugin_sdk::protocol::RenderedPage;
         let page = |path: &str, metadata: serde_json::Value| RenderedPage {
             source: String::new(),
             path: path.into(),
             metadata: serde_json::from_value(metadata).unwrap(),
             ..RenderedPage::default()
         };
-        let params = RenderTransformAllParams {
-            format: "html".into(),
-            pages: vec![
-                page("guide/index.html", serde_json::json!({})),
-                page("guide/a b.html", serde_json::json!({})),
-                page("hidden.html", serde_json::json!({"sitemap": false})),
-                page("index.html", serde_json::json!({})),
-                page("reindex.html", serde_json::json!({})),
-            ],
-        };
+        let pages = vec![
+            page("guide/index.html", serde_json::json!({})),
+            page("guide/a b.html", serde_json::json!({})),
+            page("hidden.html", serde_json::json!({"sitemap": false})),
+            page("index.html", serde_json::json!({})),
+            page("reindex.html", serde_json::json!({})),
+        ];
         assert_eq!(
-            sitemap("https://example.com/docs/", &params),
+            sitemap("https://example.com/docs/", &pages),
             "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
              <urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n\
              \x20 <url><loc>https://example.com/docs/guide/</loc></url>\n\
@@ -1117,23 +1148,50 @@ mod tests {
         );
     }
 
-    #[tokio::test]
-    async fn render_all_writes_the_assets() {
-        let setup = lsdocs_plugin_sdk::Setup::with_settings(
-            InitializeParams::default(),
-            serde_json::json!({"theme": "plain", "sitemap": false}),
-        );
-        let ctx = lsdocs_plugin_sdk::testing::context(&setup);
-        let result = Html::default()
-            .render_all(
-                RenderTransformAllParams {
-                    format: "html".into(),
-                    pages: vec![],
+    /// Runs the hook `files` after rendering `pages`, as the host does:
+    /// the `pages` export first.
+    async fn files(plugin: &Plugin, ctx: &Context, pages: Vec<RenderedPage>) -> HookProjectResult {
+        let value = serde_json::to_value(&pages).unwrap();
+        plugin
+            .export(
+                ExportParams {
+                    name: "pages".into(),
+                    value,
                 },
-                &ctx,
+                ctx,
             )
             .await
             .unwrap();
+        plugin
+            .hook_project(
+                HookProjectParams {
+                    hook: "files".into(),
+                },
+                ctx,
+            )
+            .await
+            .unwrap()
+    }
+
+    /// The setup of [`plugin`] with `settings` and `site`.
+    fn setup_with(settings: serde_json::Value, site: SiteInfo) -> lsdocs_plugin_sdk::Setup {
+        lsdocs_plugin_sdk::Setup::with_settings(
+            InitializeParams {
+                site,
+                ..InitializeParams::default()
+            },
+            settings,
+        )
+    }
+
+    #[tokio::test]
+    async fn files_writes_the_assets() {
+        let setup = setup_with(
+            serde_json::json!({"theme": "plain", "sitemap": false}),
+            SiteInfo::default(),
+        );
+        let ctx = lsdocs_plugin_sdk::testing::context(&setup);
+        let result = files(&plugin(), &ctx, vec![]).await;
         let paths: Vec<_> = result.files.iter().map(|f| f.path.as_str()).collect();
         assert_eq!(paths.len(), 1, "{paths:?}");
         // No search index for a theme without search.
@@ -1146,13 +1204,10 @@ mod tests {
 
     #[tokio::test]
     async fn the_default_theme_gets_a_search_index() {
-        let setup = lsdocs_plugin_sdk::Setup::with_settings(
-            InitializeParams::default(),
-            serde_json::json!({"sitemap": false}),
-        );
+        let setup = setup_with(serde_json::json!({"sitemap": false}), SiteInfo::default());
         let ctx = lsdocs_plugin_sdk::testing::context(&setup);
-        let html = Html::default();
-        let rendered = html
+        let plugin = plugin();
+        let rendered = plugin
             .render(
                 RenderParams {
                     document: doc("a.md"),
@@ -1168,21 +1223,17 @@ mod tests {
             page.contains("data-index=\"_lsdocs/search.json\""),
             "{page}"
         );
-        let result = html
-            .render_all(
-                RenderTransformAllParams {
-                    format: "html".into(),
-                    pages: vec![lsdocs_plugin_sdk::protocol::RenderedPage {
-                        source: "a.md".into(),
-                        path: "a.html".into(),
-                        data: rendered.data,
-                        ..Default::default()
-                    }],
-                },
-                &ctx,
-            )
-            .await
-            .unwrap();
+        let result = files(
+            &plugin,
+            &ctx,
+            vec![RenderedPage {
+                source: "a.md".into(),
+                path: "a.html".into(),
+                data: rendered.data,
+                ..Default::default()
+            }],
+        )
+        .await;
         let index = result
             .files
             .iter()
@@ -1191,5 +1242,85 @@ mod tests {
         let index: serde_json::Value = serde_json::from_slice(&index.output).unwrap();
         assert_eq!(index["pages"][0]["url"], "a.html");
         assert_eq!(index["pages"][0]["title"], "Tom & Jerry");
+    }
+
+    /// The sitemap is written with an absolute `base_url`; without one,
+    /// asking for it is a warning, and not asking is silent.
+    #[tokio::test]
+    async fn files_writes_the_sitemap() {
+        let pages = || {
+            vec![RenderedPage {
+                source: "index.md".into(),
+                path: "index.html".into(),
+                ..Default::default()
+            }]
+        };
+        let site = |base: Option<&str>| SiteInfo {
+            base_url: base.map(Into::into),
+            ..SiteInfo::default()
+        };
+        let run = |settings: serde_json::Value, site: SiteInfo| async move {
+            let setup = setup_with(settings, site);
+            let ctx = lsdocs_plugin_sdk::testing::context(&setup);
+            files(&plugin(), &ctx, pages()).await
+        };
+        let theme = || serde_json::json!({"theme": "plain"});
+        let with = run(theme(), site(Some("https://example.com/"))).await;
+        let map = with.files.iter().find(|f| f.path == "sitemap.xml").unwrap();
+        assert_eq!(
+            map.output,
+            sitemap("https://example.com/", &pages()).into_bytes()
+        );
+        assert!(with.diagnostics.is_empty(), "{:?}", with.diagnostics);
+        // The sitemap comes after the assets.
+        assert_eq!(with.files.last().unwrap().path, "sitemap.xml");
+
+        let asked = run(
+            serde_json::json!({"theme": "plain", "sitemap": true}),
+            site(Some("docs/")),
+        )
+        .await;
+        assert!(asked.files.iter().all(|f| f.path != "sitemap.xml"));
+        assert_eq!(asked.diagnostics.len(), 1, "{:?}", asked.diagnostics);
+        assert_eq!(asked.diagnostics[0].severity, Severity::Warning);
+        assert_eq!(asked.diagnostics[0].code.as_deref(), Some("sitemap"));
+
+        let silent = run(theme(), site(None)).await;
+        assert!(silent.files.iter().all(|f| f.path != "sitemap.xml"));
+        assert!(silent.diagnostics.is_empty(), "{:?}", silent.diagnostics);
+
+        let off = run(
+            serde_json::json!({"theme": "plain", "sitemap": false}),
+            site(Some("https://example.com/")),
+        )
+        .await;
+        assert!(off.files.iter().all(|f| f.path != "sitemap.xml"));
+    }
+
+    #[test]
+    fn declares_hooks() {
+        let plugin = plugin();
+        let setup = plugin.setup(&InitializeParams::default()).unwrap();
+        let caps = plugin.capabilities_for(&setup);
+        assert_eq!(
+            serde_json::to_value(&caps.hooks).unwrap(),
+            serde_json::json!([
+                {
+                    "id": "files",
+                    "scope": "project",
+                    "stage": "assemble",
+                    "reads": [{ "export": "pages" }],
+                    "writes": [],
+                },
+            ])
+        );
+        assert_eq!(
+            serde_json::to_value(&caps.defines).unwrap(),
+            serde_json::json!({})
+        );
+        assert_eq!(
+            serde_json::to_value(&caps.render).unwrap(),
+            serde_json::json!({ "formats": ["html"] })
+        );
     }
 }
