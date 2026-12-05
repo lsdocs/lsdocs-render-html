@@ -1,7 +1,7 @@
 //! The search index: each page's sections with their text, without
 //! markup. `render` puts a page's entry in its result's `data`, so the
-//! host caches it with the page; `render/transform/all` gathers the
-//! entries into `_lsdocs/search.json`:
+//! host caches it with the page; the hook `files` gathers the entries,
+//! from the host's `pages` export, into `_lsdocs/search.json`:
 //!
 //! ```json
 //! { "pages": [{ "url": "guide/setup.html", "title": "Setup",
@@ -14,7 +14,7 @@
 //! out.
 
 use lsdocs_plugin_sdk::doctree::{Document, Node, plain_text};
-use lsdocs_plugin_sdk::protocol::RenderTransformAllParams;
+use lsdocs_plugin_sdk::protocol::RenderedPage;
 use serde_json::{Value, json};
 
 /// Where the index is written, from the site root. Not hashed: the
@@ -121,9 +121,8 @@ pub fn entry(doc: &Document) -> Value {
 /// The index (`search.json`) of the rendered pages, from the entries
 /// in their `data`. Pages without one (rendered by a theme without
 /// search) and pages with `search: false` are left out.
-pub fn index(params: &RenderTransformAllParams) -> String {
-    let pages: Vec<Value> = params
-        .pages
+pub fn index(pages: &[RenderedPage]) -> String {
+    let pages: Vec<Value> = pages
         .iter()
         .filter(|page| page.metadata.get("search").and_then(Value::as_bool) != Some(false))
         .filter_map(|page| {
@@ -141,7 +140,6 @@ mod tests {
     use super::*;
     use lsdocs_plugin_sdk::doctree::{CodeBlock, Emphasis, Paragraph, Raw};
     use lsdocs_plugin_sdk::doctree::{Heading, Section as Sec, text};
-    use lsdocs_plugin_sdk::protocol::RenderedPage;
 
     fn heading(level: u8, title: &str) -> Node {
         Node::Heading(Heading {
@@ -220,35 +218,32 @@ mod tests {
         let mut intro = Document::new("intro.md");
         intro.metadata.insert("title".into(), json!("Intro"));
         intro.children = vec![para(vec![text("Hello.")])];
-        let params = RenderTransformAllParams {
-            format: "html".into(),
-            pages: vec![
-                RenderedPage {
-                    source: "guide.md".into(),
-                    path: "guide.html".into(),
-                    data: entry(&doc),
-                    ..RenderedPage::default()
-                },
-                RenderedPage {
-                    source: "hidden.md".into(),
-                    path: "hidden.html".into(),
-                    metadata: [("search".to_owned(), json!(false))].into(),
-                    data: entry(&intro),
-                },
-                RenderedPage {
-                    source: "intro.md".into(),
-                    path: "intro.html".into(),
-                    data: entry(&intro),
-                    ..RenderedPage::default()
-                },
-                RenderedPage {
-                    source: "plain.md".into(),
-                    path: "plain.html".into(),
-                    ..RenderedPage::default()
-                },
-            ],
-        };
-        let index: Value = serde_json::from_str(&index(&params)).unwrap();
+        let pages = vec![
+            RenderedPage {
+                source: "guide.md".into(),
+                path: "guide.html".into(),
+                data: entry(&doc),
+                ..RenderedPage::default()
+            },
+            RenderedPage {
+                source: "hidden.md".into(),
+                path: "hidden.html".into(),
+                metadata: [("search".to_owned(), json!(false))].into(),
+                data: entry(&intro),
+            },
+            RenderedPage {
+                source: "intro.md".into(),
+                path: "intro.html".into(),
+                data: entry(&intro),
+                ..RenderedPage::default()
+            },
+            RenderedPage {
+                source: "plain.md".into(),
+                path: "plain.html".into(),
+                ..RenderedPage::default()
+            },
+        ];
+        let index: Value = serde_json::from_str(&index(&pages)).unwrap();
         assert_eq!(
             index,
             json!({"pages": [
