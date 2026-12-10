@@ -13,6 +13,26 @@ with overrides. `crates/render-html/README.md` covers theme development
 (https://lsdocs.github.io, "Themes" and "HTML markup") covers using and
 writing themes.
 
+## Collections
+
+The renderer reads one collection other plugins can write, and the
+crate exports its entry type (`HtmlAsset`, with `AssetKind`, and the
+handle `HTML_ASSETS`):
+
+- `html-assets`: stylesheets and scripts added to every page. Each entry
+  is `{path: output-path, kind: "css" | "js"}`, e.g.
+  `{"path": "ext/style.css", "kind": "css"}`. Every page links each
+  entry, in entry order, just before `</head>`, with a URL relative to
+  the page: a `css` as `<link rel="stylesheet" href>`, a `js` as
+  `<script src defer>`. The writer writes the file itself, through the
+  host's `files` collection. Write it before render (a project hook of
+  a stage up to `decorate`).
+
+It also uses `html-search-entries` (`{title, sections: [{id, title,
+text}]}`), which the renderer writes (one entry per page, with a theme
+that uses search) and its hook `files` reads, and the host's `pages`
+(read) and `files` (written) collections.
+
 ## Known limitations
 
 Items marked `[ ]` under TODO are also limitations until done.
@@ -27,8 +47,13 @@ Items marked `[ ]` under TODO are also limitations until done.
   string (MkDocs' syntax, quotes optional); with both, the title is in
   `strong` and the caption in a paragraph under it. MkDocs' `linenums`
   and `hl_lines` are read from the info string too.
-- A block `custom` node with text `content` that no plugin handled (a
-  directive nobody declared, say) is drawn as its `div.lsd-KIND` holding
+- A directive node no plugin replaced is drawn as a
+  `div.lsd-directive` (`data-name` its name) holding a warning
+  admonition, titled `Unknown directive "NAME"`, as below; a role node
+  no plugin replaced is its parsed text (else its text). A link whose
+  resolved target has a `url` links there.
+- A block `custom` node with text `content` that no plugin handled is
+  drawn as its `div.lsd-KIND` holding
   a warning admonition, titled `Unknown doc tree node "KIND"`, with code
   blocks titled `argument` and `options` (their values as JSON, if set)
   and `content` (plain). A `custom` node without `content` is still an
@@ -41,8 +66,9 @@ Items marked `[ ]` under TODO are also limitations until done.
 - Pages come from the `render` request. The files no single page makes
   (the theme's assets, `_lsdocs/search.json`, `sitemap.xml`) come from
   one hook, `files` (project scope, stage `assemble`), which reads the
-  host's `pages` export and writes no data item, so no other hook waits
-  for it. It is declared even when another renderer comes first in the
+  host's `pages` collection and the renderer's `html-search-entries`
+  and writes the host's `files` collection (content in the plugin's
+  stash). It is declared even when another renderer comes first in the
   config and renders the pages; it then still writes these files.
 
 ## TODO

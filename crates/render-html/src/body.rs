@@ -58,10 +58,13 @@ pub fn output_path(source: &str) -> String {
 /// a resolved one, else its URL (with links to `.md` files rewritten).
 pub fn link_href(from: &str, link: &Link) -> String {
     match &link.target {
+        // An external destination, e.g. from a resolver.
+        Some(LinkTarget { url: Some(url), .. }) => url.clone(),
         Some(LinkTarget {
             document,
             anchor,
             label: None,
+            url: None,
         }) if document.is_some() || anchor.is_some() => {
             let mut href = match document {
                 Some(document) if document != from || anchor.is_none() => {
@@ -609,35 +612,35 @@ fn render(opts: &Page<'_>, node: &Node, out: &mut String) {
                 .get("content")
                 .is_some_and(serde_json::Value::is_string) =>
         {
-            let block = |title: &str, language: Option<&str>, value: String| {
-                Node::CodeBlock(CodeBlock {
-                    language: language.map(str::to_owned),
-                    info: Some(format!("title={title}")),
-                    value,
-                    ..CodeBlock::default()
-                })
-            };
-            let mut blocks = Vec::new();
-            for key in ["argument", "options"] {
-                if let Some(value) = n.attrs.get(key) {
-                    let json = serde_json::to_string_pretty(value).unwrap_or_default();
-                    blocks.push(block(key, Some("json"), json));
-                }
-            }
-            if let Some(content) = n.attrs.get("content").and_then(serde_json::Value::as_str) {
-                blocks.push(block("content", None, content.to_owned()));
-            }
-            out.push_str(&format!("<div{}>\n", custom_attrs(n)));
-            let warning = Node::Admonition(Admonition {
-                kind: "warning".into(),
-                title: Some(format!("Unknown doc tree node \"{}\"", n.kind)),
-                children: blocks,
-                ..Admonition::default()
-            });
-            render(opts, &warning, out);
-            children(opts, &n.children, out);
-            out.push_str("</div>\n");
+            let json = |key: &str| n.attrs.get(key).cloned();
+            let content = n.attrs.get("content").and_then(serde_json::Value::as_str);
+            unknown(
+                opts,
+                &custom_attrs(n),
+                &format!("Unknown doc tree node \"{}\"", n.kind),
+                [json("argument"), json("options")],
+                content,
+                &n.children,
+                out,
+            );
         }
+        // A directive no plugin defines: as an unknown node above.
+        Node::Directive(n) => unknown(
+            opts,
+            &format!(" class=\"lsd-directive\" data-name=\"{}\"", escape(&n.name)),
+            &format!("Unknown directive \"{}\"", n.name),
+            [
+                n.argument.clone().map(serde_json::Value::String),
+                (!n.options.is_empty())
+                    .then(|| serde_json::to_value(&n.options).unwrap_or_default()),
+            ],
+            n.content.as_deref(),
+            &n.children,
+            out,
+        ),
+        // A role no plugin defines: its parsed text, else its text.
+        Node::Role(n) if n.children.is_empty() => out.push_str(&escape(&n.text)),
+        Node::Role(n) => children(opts, &n.children, out),
         Node::Custom(n) => {
             let tag = n
                 .attrs
@@ -648,6 +651,48 @@ fn render(opts: &Page<'_>, node: &Node, out: &mut String) {
             wrap(opts, tag, &custom_attrs(n), &n.children, out, true);
         }
     }
+}
+
+/// A block nobody handled, so none of it is lost: a `div` with `attrs`
+/// holding a warning titled `title` with its argument and options (as
+/// JSON) and its `content` as code blocks, then its children.
+fn unknown(
+    opts: &Page<'_>,
+    attrs: &str,
+    title: &str,
+    [argument, options]: [Option<serde_json::Value>; 2],
+    content: Option<&str>,
+    nodes: &[Node],
+    out: &mut String,
+) {
+    let block = |title: &str, language: Option<&str>, value: String| {
+        Node::CodeBlock(CodeBlock {
+            language: language.map(str::to_owned),
+            info: Some(format!("title={title}")),
+            value,
+            ..CodeBlock::default()
+        })
+    };
+    let mut blocks = Vec::new();
+    for (key, value) in [("argument", argument), ("options", options)] {
+        if let Some(value) = value {
+            let json = serde_json::to_string_pretty(&value).unwrap_or_default();
+            blocks.push(block(key, Some("json"), json));
+        }
+    }
+    if let Some(content) = content {
+        blocks.push(block("content", None, content.to_owned()));
+    }
+    out.push_str(&format!("<div{attrs}>\n"));
+    let warning = Node::Admonition(Admonition {
+        kind: "warning".into(),
+        title: Some(title.to_owned()),
+        children: blocks,
+        ..Admonition::default()
+    });
+    render(opts, &warning, out);
+    children(opts, nodes, out);
+    out.push_str("</div>\n");
 }
 
 /// A block `custom` node's attributes: `lsd-KIND` as its class, and its
@@ -995,6 +1040,7 @@ mod tests {
                         document: Some("b/c.rst".into()),
                         anchor: Some("x".into()),
                         label: None,
+                        url: None,
                     }),
                     children: vec![text("C")],
                     ..Link::default()
@@ -1202,6 +1248,7 @@ mod tests {
                 document: document.map(Into::into),
                 anchor: anchor.map(Into::into),
                 label: None,
+                url: None,
             })
         };
         let link = |url: &str, target: Option<LinkTarget>| Link {

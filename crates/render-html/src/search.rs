@@ -1,7 +1,8 @@
 //! The search index: each page's sections with their text, without
-//! markup. `render` puts a page's entry in its result's `data`, so the
-//! host caches it with the page; the hook `files` gathers the entries,
-//! from the host's `pages` export, into `_lsdocs/search.json`:
+//! markup. `render` writes a page's entry to the collection
+//! [`SEARCH_ENTRIES`] (so the host caches it with the page); the hook
+//! `files` gathers the entries, with the host's `pages` collection for
+//! the pages' paths, into `_lsdocs/search.json`:
 //!
 //! ```json
 //! { "pages": [{ "url": "guide/setup.html", "title": "Setup",
@@ -13,8 +14,13 @@
 //! page's title. Pages whose front matter says `search: false` are left
 //! out.
 
+use std::collections::HashMap;
+
+use lsdocs_plugin_sdk::Shape;
 use lsdocs_plugin_sdk::doctree::{Document, Node, plain_text};
+use lsdocs_plugin_sdk::hooks::{Collection, EntryOf};
 use lsdocs_plugin_sdk::protocol::RenderedPage;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 /// Where the index is written, from the site root. Not hashed: the
@@ -22,7 +28,7 @@ use serde_json::{Value, json};
 pub const PATH: &str = "_lsdocs/search.json";
 
 /// A section of a page in the index.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, Shape)]
 pub struct Section {
     /// The section's anchor; empty for the text before the first section.
     pub id: String,
@@ -106,29 +112,42 @@ fn collapse(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// A page's entry, for its render result's `data`.
-pub fn entry(doc: &Document) -> Value {
-    let sections: Vec<Value> = sections(doc)
-        .into_iter()
-        .map(|s| json!({ "id": s.id, "title": s.title, "text": s.text }))
-        .collect();
-    json!({
-        "title": doc.title().unwrap_or_else(|| doc.source.clone()),
-        "sections": sections,
-    })
+/// A page's entry in the index, as the renderer writes it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, Shape)]
+pub struct SearchEntry {
+    /// The page's title.
+    pub title: String,
+    /// Its sections, as [`sections`] gives them.
+    pub sections: Vec<Section>,
 }
 
-/// The index (`search.json`) of the rendered pages, from the entries
-/// in their `data`. Pages without one (rendered by a theme without
-/// search) and pages with `search: false` are left out.
-pub fn index(pages: &[RenderedPage]) -> String {
+/// The collection of the pages' entries: the renderer writes one per page
+/// (with a theme that uses search) and the hook `files` reads them.
+pub const SEARCH_ENTRIES: Collection<SearchEntry> = Collection::new("html-search-entries");
+
+/// A page's entry, for [`SEARCH_ENTRIES`].
+pub fn entry(doc: &Document) -> SearchEntry {
+    SearchEntry {
+        title: doc.title().unwrap_or_else(|| doc.source.clone()),
+        sections: sections(doc),
+    }
+}
+
+/// The index (`search.json`) of the rendered pages, in their order, from
+/// the entries written for them (by source). Pages without one (rendered
+/// by a theme without search) and pages with `search: false` are left
+/// out.
+pub fn index(pages: &[RenderedPage], entries: &[EntryOf<SearchEntry>]) -> String {
+    let entries: HashMap<&str, &SearchEntry> = entries
+        .iter()
+        .filter_map(|e| Some((e.source.as_deref()?, &e.value)))
+        .collect();
     let pages: Vec<Value> = pages
         .iter()
         .filter(|page| page.metadata.get("search").and_then(Value::as_bool) != Some(false))
         .filter_map(|page| {
-            let title = page.data.get("title")?.clone();
-            let sections = page.data.get("sections")?.clone();
-            Some(json!({ "url": page.path, "title": title, "sections": sections }))
+            let entry = entries.get(page.source.as_str())?;
+            Some(json!({ "url": page.path, "title": entry.title, "sections": entry.sections }))
         })
         .collect();
     json!({ "pages": pages }).to_string()
@@ -222,19 +241,16 @@ mod tests {
             RenderedPage {
                 source: "guide.md".into(),
                 path: "guide.html".into(),
-                data: entry(&doc),
                 ..RenderedPage::default()
             },
             RenderedPage {
                 source: "hidden.md".into(),
                 path: "hidden.html".into(),
                 metadata: [("search".to_owned(), json!(false))].into(),
-                data: entry(&intro),
             },
             RenderedPage {
                 source: "intro.md".into(),
                 path: "intro.html".into(),
-                data: entry(&intro),
                 ..RenderedPage::default()
             },
             RenderedPage {
@@ -243,7 +259,18 @@ mod tests {
                 ..RenderedPage::default()
             },
         ];
-        let index: Value = serde_json::from_str(&index(&pages)).unwrap();
+        let written = |source: &str, doc: &Document| EntryOf {
+            from: "render-html".into(),
+            source: Some(source.into()),
+            value: entry(doc),
+        };
+        // In an order of their own: the index follows the pages'.
+        let entries = vec![
+            written("intro.md", &intro),
+            written("hidden.md", &intro),
+            written("guide.md", &doc),
+        ];
+        let index: Value = serde_json::from_str(&index(&pages, &entries)).unwrap();
         assert_eq!(
             index,
             json!({"pages": [

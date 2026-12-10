@@ -3,11 +3,19 @@
 
 use std::collections::BTreeMap;
 
-use lsdocs_plugin_sdk::protocol::OutputFile;
 use lsdocs_plugin_sdk::relative_path;
 
 /// The output directory of theme assets.
 pub const DIR: &str = "_lsdocs";
+
+/// A file to write to the output.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OutputFile {
+    /// Its path in the output directory, with `/` separators.
+    pub path: String,
+    /// Its contents.
+    pub output: Vec<u8>,
+}
 
 /// `_lsdocs/<path-stem>.<hash>.<ext>`: where the asset `path` (relative to
 /// the theme's `assets/`) with these contents is written. The hash is the
