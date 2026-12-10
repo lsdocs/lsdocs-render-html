@@ -93,33 +93,48 @@
 //! site has an absolute `base_url`. Pages whose front matter says
 //! `sitemap: false` are left out.
 //!
-//! Pages are rendered by the `render` request, which is not a hook. The
-//! files no single page makes (the assets, the search index and the
-//! sitemap) are written by one hook, `files`: project scope, stage
-//! `assemble`, reading the host's `pages` export (every rendered page,
-//! with its metadata and its render result's `data`) and writing no data
-//! item, only output files.
+//! Other plugins add stylesheets and scripts to every page by writing the
+//! collection [`HTML_ASSETS`] (`html-assets`, entries
+//! [`HtmlAsset`]: `{path, kind}`, `kind` being `css` or `js`), which the
+//! renderer reads: each entry, in entry order, is linked from every page
+//! (a `css` as `<link rel="stylesheet">`, a `js` as `<script src defer>`),
+//! relative to the page, just before `</head>`. The files themselves are
+//! the writer's to write (through the host's `files` collection).
+//!
+//! Pages are rendered by the `render` request, which is not a hook; it
+//! reads `html-assets` and writes each page's search entry to
+//! `html-search-entries` (see [`search`]). The files no single page makes
+//! (the assets, the search index and the sitemap) are written by one
+//! hook, `files`: project scope, stage `assemble`, reading the host's
+//! `pages` collection (every rendered page, with its metadata) and
+//! `html-search-entries`, and writing the host's `files` collection.
 
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
 use lsdocs_plugin_sdk::config::{Kind, recommended, settings_toml_keys};
 use lsdocs_plugin_sdk::doctree::Document;
-use lsdocs_plugin_sdk::hooks::{Hook, ProjectOutput, RunProject, Whole};
+use lsdocs_plugin_sdk::hooks::{
+    Collection, EntryOf, FILES, Hook, PAGES, ProjectOutput, RenderResultExt, RunProject,
+};
 use lsdocs_plugin_sdk::protocol::{
-    ConfigInfo, Diagnostic, OutputFile, ProjectInfo, RenderParams, RenderResult, RenderedPage,
+    ConfigInfo, Data, Diagnostic, FileEntry, ProjectInfo, RenderParams, RenderResult, RenderedPage,
     Severity, SiteInfo, Stage,
 };
-use lsdocs_plugin_sdk::{Context, Plugin, PluginError, PluginResult, Renderer, relative_path};
+use lsdocs_plugin_sdk::shape::OutputPath;
+use lsdocs_plugin_sdk::{
+    Context, Plugin, PluginError, PluginResult, Renderer, Shape, relative_path,
+};
 use minijinja::value::Serde;
 use minijinja::{Environment, ErrorKind, State, Value, context};
+use serde::{Deserialize, Serialize};
 
 pub mod assets;
 mod body;
 pub mod search;
 pub mod theme;
 
-pub use assets::Assets;
+pub use assets::{Assets, OutputFile};
 pub use body::{body, escape, link_href, output_path, rewrite_link};
 pub use theme::Theme;
 
@@ -132,8 +147,29 @@ const TEMPLATE_NAME: &str = "page.html";
 /// A settings value (JSON-like).
 type Json = lsdocs_plugin_sdk::doctree::Value;
 
-/// The rendered pages, the host's export to `assemble` hooks.
-const PAGES: Whole<Vec<RenderedPage>> = Whole::new("pages");
+/// A stylesheet or script linked from every page: an entry of
+/// [`HTML_ASSETS`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Shape)]
+pub struct HtmlAsset {
+    /// The file's path in the output directory, e.g. `ext/style.css`.
+    pub path: OutputPath,
+    /// What it is, which says how it is linked.
+    pub kind: AssetKind,
+}
+
+/// The kind of an [`HtmlAsset`]: `css` or `js` on the wire.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Shape)]
+#[serde(rename_all = "lowercase")]
+pub enum AssetKind {
+    /// A stylesheet: `<link rel="stylesheet">`.
+    Css,
+    /// A script: `<script src defer>`.
+    Js,
+}
+
+/// The collection `html-assets`: stylesheets and scripts other plugins
+/// add to every page. The renderer reads it.
+pub const HTML_ASSETS: Collection<HtmlAsset> = Collection::new("html-assets");
 
 /// The plugin, as registered with the host.
 pub fn plugin() -> Plugin {
@@ -173,11 +209,12 @@ pub fn plugin() -> Plugin {
         })
         .renderer(html.clone())
         .hook(
-            // Every rendered page in, output files out: it writes no
-            // export, metadata or document.
+            // Every rendered page (and its search entry) in, output files
+            // out.
             Hook::project("files", Stage::Assemble)
-                .reads_export(&PAGES)
-                .writes_nothing(),
+                .reads(&PAGES)
+                .reads(&search::SEARCH_ENTRIES)
+                .writes(&FILES),
             Files { html },
         )
         .cache_key(cache_key)
@@ -240,18 +277,23 @@ impl Html {
     fn files(
         &self,
         pages: &[RenderedPage],
+        entries: &[EntryOf<search::SearchEntry>],
         ctx: &Context,
         out: &mut ProjectOutput,
     ) -> PluginResult<()> {
         let prepared = self.prepared(ctx)?;
         for file in prepared.files() {
-            out.file(file);
+            write_file(ctx, out, file)?;
         }
         if prepared.search {
-            out.file(OutputFile {
-                path: search::PATH.into(),
-                output: search::index(pages).into_bytes(),
-            });
+            write_file(
+                ctx,
+                out,
+                OutputFile {
+                    path: search::PATH.into(),
+                    output: search::index(pages, entries).into_bytes(),
+                },
+            )?;
         }
         let wanted = ctx.settings().get("sitemap").and_then(|v| v.as_bool());
         if wanted == Some(false) {
@@ -263,10 +305,14 @@ impl Html {
             .as_deref()
             .filter(|url| url.starts_with("https://") || url.starts_with("http://"));
         match base {
-            Some(base) => out.file(OutputFile {
-                path: "sitemap.xml".into(),
-                output: sitemap(base, pages).into_bytes(),
-            }),
+            Some(base) => write_file(
+                ctx,
+                out,
+                OutputFile {
+                    path: "sitemap.xml".into(),
+                    output: sitemap(base, pages).into_bytes(),
+                },
+            )?,
             None if wanted == Some(true) => out.diagnostic(Diagnostic {
                 severity: Severity::Warning,
                 message: "the sitemap needs an absolute `base_url` (http:// or https://); \
@@ -281,6 +327,19 @@ impl Html {
     }
 }
 
+/// Writes `file` to the stash and adds it to the host's `files`
+/// collection.
+fn write_file(ctx: &Context, out: &mut ProjectOutput, file: OutputFile) -> PluginResult<()> {
+    let content = ctx.stash().write(&file.path, &file.output)?;
+    out.add(
+        &FILES,
+        FileEntry {
+            path: file.path,
+            content: content.0,
+        },
+    )
+}
+
 /// The hook `files`: writes [`Html::files`] after rendering.
 struct Files {
     html: Html,
@@ -288,14 +347,24 @@ struct Files {
 
 impl RunProject for Files {
     async fn run(&self, out: &mut ProjectOutput, ctx: &Context) -> PluginResult<()> {
-        let pages = ctx.read(&PAGES)?;
-        self.html.files(&pages, ctx, out)
+        let pages = ctx.entries(&PAGES)?;
+        let pages: Vec<RenderedPage> = pages.iter().map(|p| p.value.clone()).collect();
+        let entries = ctx.entries(&search::SEARCH_ENTRIES)?;
+        self.html.files(&pages, &entries, ctx, out)
     }
 }
 
 impl Renderer for Html {
     fn formats(&self) -> Vec<String> {
         vec!["html".into()]
+    }
+
+    fn reads(&self) -> Vec<Data> {
+        vec![HTML_ASSETS.data()]
+    }
+
+    fn writes(&self) -> Vec<Data> {
+        vec![search::SEARCH_ENTRIES.data()]
     }
 
     async fn render(&self, params: RenderParams, ctx: &Context) -> PluginResult<RenderResult> {
@@ -307,19 +376,20 @@ impl Renderer for Html {
         }
         let prepared = self.prepared(ctx)?;
         let options = Options::from_value(ctx.settings());
-        Ok(RenderResult {
-            output: render_page(prepared.env(), &params.document, ctx.site(), &options)?
-                .into_bytes(),
+        let assets = ctx.entries(&HTML_ASSETS)?;
+        let assets: Vec<HtmlAsset> = assets.iter().map(|a| a.value.clone()).collect();
+        let html = render_page(prepared.env(), &params.document, ctx.site(), &options)?;
+        let mut result = RenderResult {
+            output: link_assets(html, &params.document.source, &assets).into_bytes(),
             extension: "html".into(),
-            diagnostics: vec![],
+            ..RenderResult::default()
+        };
+        if prepared.search {
             // The page's entry in the search index, cached with the page
-            // and handed back in the `pages` export to the hook `files`.
-            data: if prepared.search {
-                search::entry(&params.document)
-            } else {
-                Json::Null
-            },
-        })
+            // and read by the hook `files`.
+            result.add(&search::SEARCH_ENTRIES, search::entry(&params.document))?;
+        }
+        Ok(result)
     }
 }
 
@@ -465,6 +535,27 @@ fn site_url(from: &str, url: &str) -> String {
     }
 }
 
+/// `html`, a page rendered from the source `source`, with a link to each
+/// of `assets`, in order, just before its `</head>` (at its end if it has
+/// none): `<link rel="stylesheet">` for a stylesheet, `<script defer>`
+/// for a script, with URLs relative to the page.
+pub fn link_assets(mut html: String, source: &str, assets: &[HtmlAsset]) -> String {
+    if assets.is_empty() {
+        return html;
+    }
+    let mut tags = String::new();
+    for asset in assets {
+        let url = escape(&relative_path(source, &asset.path.0));
+        match asset.kind {
+            AssetKind::Css => tags.push_str(&format!("<link rel=\"stylesheet\" href=\"{url}\">\n")),
+            AssetKind::Js => tags.push_str(&format!("<script src=\"{url}\" defer></script>\n")),
+        }
+    }
+    let at = html.find("</head>").unwrap_or(html.len());
+    html.insert_str(at, &tags);
+    html
+}
+
 /// Renders a full page with the given template environment.
 pub fn render_page(
     env: &Environment<'_>,
@@ -554,7 +645,7 @@ mod tests {
     use super::*;
     use lsdocs_plugin_sdk::doctree::{Heading, Link, Node, Paragraph, text};
     use lsdocs_plugin_sdk::protocol::{
-        ExportParams, HookProjectParams, HookProjectResult, InitializeParams,
+        CollectionParams, Entry, HookProjectParams, HookProjectResult, InitializeParams,
     };
     use std::path::PathBuf;
 
@@ -848,7 +939,6 @@ mod tests {
             source: String::new(),
             path: path.into(),
             metadata: serde_json::from_value(metadata).unwrap(),
-            ..RenderedPage::default()
         };
         let pages = vec![
             page("guide/index.html", serde_json::json!({})),
@@ -1148,21 +1238,80 @@ mod tests {
         );
     }
 
-    /// Runs the hook `files` after rendering `pages`, as the host does:
-    /// the `pages` export first.
-    async fn files(plugin: &Plugin, ctx: &Context, pages: Vec<RenderedPage>) -> HookProjectResult {
-        let value = serde_json::to_value(&pages).unwrap();
+    /// Delivers the collection `name` with `entries` (and their sources),
+    /// as the host does.
+    async fn deliver(
+        plugin: &Plugin,
+        ctx: &Context,
+        name: &str,
+        entries: Vec<(Option<&str>, serde_json::Value)>,
+    ) {
+        let entries = entries
+            .into_iter()
+            .map(|(source, value)| Entry {
+                from: "render-html".into(),
+                source: source.map(Into::into),
+                value,
+            })
+            .collect();
         plugin
-            .export(
-                ExportParams {
-                    name: "pages".into(),
-                    value,
+            .collection(
+                CollectionParams {
+                    name: name.into(),
+                    entries,
                 },
                 ctx,
             )
             .await
             .unwrap();
-        plugin
+    }
+
+    /// A file of the hook result's `files` entries: its path and bytes
+    /// (read from the stash).
+    #[derive(Debug)]
+    struct Written {
+        path: String,
+        output: Vec<u8>,
+    }
+
+    /// The files `result` writes, in order.
+    fn written(ctx: &Context, result: &HookProjectResult) -> Vec<Written> {
+        result
+            .entries
+            .get("files")
+            .map(Vec::as_slice)
+            .unwrap_or_default()
+            .iter()
+            .map(|e| {
+                let entry: FileEntry = serde_json::from_value(e.clone()).unwrap();
+                let output = ctx
+                    .stash()
+                    .read(&lsdocs_plugin_sdk::shape::File(entry.content))
+                    .unwrap();
+                Written {
+                    path: entry.path,
+                    output,
+                }
+            })
+            .collect()
+    }
+
+    /// Runs the hook `files` after rendering `pages` (with the search
+    /// entries `entries`), as the host does: the `pages` and
+    /// `html-search-entries` collections first.
+    async fn files_with(
+        plugin: &Plugin,
+        ctx: &Context,
+        pages: Vec<RenderedPage>,
+        entries: Vec<(Option<&str>, serde_json::Value)>,
+    ) -> (HookProjectResult, Vec<Written>) {
+        let pages = pages
+            .iter()
+            .map(|p| (None, serde_json::to_value(p).unwrap()))
+            .collect();
+        deliver(plugin, ctx, "pages", pages).await;
+        deliver(plugin, ctx, "html-search-entries", entries).await;
+        let result = plugin
             .hook_project(
                 HookProjectParams {
                     hook: "files".into(),
@@ -1170,14 +1319,28 @@ mod tests {
                 ctx,
             )
             .await
-            .unwrap()
+            .unwrap();
+        let files = written(ctx, &result);
+        (result, files)
     }
 
-    /// The setup of [`plugin`] with `settings` and `site`.
+    /// [`files_with`] without search entries.
+    async fn files(
+        plugin: &Plugin,
+        ctx: &Context,
+        pages: Vec<RenderedPage>,
+    ) -> (HookProjectResult, Vec<Written>) {
+        files_with(plugin, ctx, pages, vec![]).await
+    }
+
+    /// The setup of [`plugin`] with `settings` and `site`, and a stash.
     fn setup_with(settings: serde_json::Value, site: SiteInfo) -> lsdocs_plugin_sdk::Setup {
+        static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         lsdocs_plugin_sdk::Setup::with_settings(
             InitializeParams {
                 site,
+                stash: temp(&format!("stash-{n}")).to_string_lossy().into_owned(),
                 ..InitializeParams::default()
             },
             settings,
@@ -1191,8 +1354,8 @@ mod tests {
             SiteInfo::default(),
         );
         let ctx = lsdocs_plugin_sdk::testing::context(&setup);
-        let result = files(&plugin(), &ctx, vec![]).await;
-        let paths: Vec<_> = result.files.iter().map(|f| f.path.as_str()).collect();
+        let (_, files) = files(&plugin(), &ctx, vec![]).await;
+        let paths: Vec<_> = files.iter().map(|f| f.path.as_str()).collect();
         assert_eq!(paths.len(), 1, "{paths:?}");
         // No search index for a theme without search.
         assert!(!paths.contains(&search::PATH), "{paths:?}");
@@ -1207,6 +1370,7 @@ mod tests {
         let setup = setup_with(serde_json::json!({"sitemap": false}), SiteInfo::default());
         let ctx = lsdocs_plugin_sdk::testing::context(&setup);
         let plugin = plugin();
+        deliver(&plugin, &ctx, "html-assets", vec![]).await;
         let rendered = plugin
             .render(
                 RenderParams {
@@ -1217,28 +1381,28 @@ mod tests {
             )
             .await
             .unwrap();
-        assert_eq!(rendered.data, search::entry(&doc("a.md")));
+        let entry = serde_json::to_value(search::entry(&doc("a.md"))).unwrap();
+        assert_eq!(
+            rendered.entries.get("html-search-entries"),
+            Some(&vec![entry.clone()])
+        );
         let page = String::from_utf8(rendered.output).unwrap();
         assert!(
             page.contains("data-index=\"_lsdocs/search.json\""),
             "{page}"
         );
-        let result = files(
+        let (_, files) = files_with(
             &plugin,
             &ctx,
             vec![RenderedPage {
                 source: "a.md".into(),
                 path: "a.html".into(),
-                data: rendered.data,
                 ..Default::default()
             }],
+            vec![(Some("a.md"), entry)],
         )
         .await;
-        let index = result
-            .files
-            .iter()
-            .find(|f| f.path == search::PATH)
-            .unwrap();
+        let index = files.iter().find(|f| f.path == search::PATH).unwrap();
         let index: serde_json::Value = serde_json::from_slice(&index.output).unwrap();
         assert_eq!(index["pages"][0]["url"], "a.html");
         assert_eq!(index["pages"][0]["title"], "Tom & Jerry");
@@ -1265,36 +1429,90 @@ mod tests {
             files(&plugin(), &ctx, pages()).await
         };
         let theme = || serde_json::json!({"theme": "plain"});
-        let with = run(theme(), site(Some("https://example.com/"))).await;
-        let map = with.files.iter().find(|f| f.path == "sitemap.xml").unwrap();
+        let (with, with_files) = run(theme(), site(Some("https://example.com/"))).await;
+        let map = with_files.iter().find(|f| f.path == "sitemap.xml").unwrap();
         assert_eq!(
             map.output,
             sitemap("https://example.com/", &pages()).into_bytes()
         );
         assert!(with.diagnostics.is_empty(), "{:?}", with.diagnostics);
         // The sitemap comes after the assets.
-        assert_eq!(with.files.last().unwrap().path, "sitemap.xml");
+        assert_eq!(with_files.last().unwrap().path, "sitemap.xml");
 
-        let asked = run(
+        let (asked, asked_files) = run(
             serde_json::json!({"theme": "plain", "sitemap": true}),
             site(Some("docs/")),
         )
         .await;
-        assert!(asked.files.iter().all(|f| f.path != "sitemap.xml"));
+        assert!(asked_files.iter().all(|f| f.path != "sitemap.xml"));
         assert_eq!(asked.diagnostics.len(), 1, "{:?}", asked.diagnostics);
         assert_eq!(asked.diagnostics[0].severity, Severity::Warning);
         assert_eq!(asked.diagnostics[0].code.as_deref(), Some("sitemap"));
 
-        let silent = run(theme(), site(None)).await;
-        assert!(silent.files.iter().all(|f| f.path != "sitemap.xml"));
+        let (silent, silent_files) = run(theme(), site(None)).await;
+        assert!(silent_files.iter().all(|f| f.path != "sitemap.xml"));
         assert!(silent.diagnostics.is_empty(), "{:?}", silent.diagnostics);
 
-        let off = run(
+        let (_, off_files) = run(
             serde_json::json!({"theme": "plain", "sitemap": false}),
             site(Some("https://example.com/")),
         )
         .await;
-        assert!(off.files.iter().all(|f| f.path != "sitemap.xml"));
+        assert!(off_files.iter().all(|f| f.path != "sitemap.xml"));
+    }
+
+    /// Each `html-assets` entry is linked from every page, in entry
+    /// order, relative to the page, before `</head>`.
+    #[tokio::test]
+    async fn pages_link_the_html_assets() {
+        let setup = setup_with(serde_json::json!({"theme": "plain"}), SiteInfo::default());
+        let ctx = lsdocs_plugin_sdk::testing::context(&setup);
+        let plugin = plugin();
+        deliver(
+            &plugin,
+            &ctx,
+            "html-assets",
+            vec![
+                (None, serde_json::json!({"path": "ext/b.js", "kind": "js"})),
+                (
+                    None,
+                    serde_json::json!({"path": "ext/a&b.css", "kind": "css"}),
+                ),
+            ],
+        )
+        .await;
+        let rendered = plugin
+            .render(
+                RenderParams {
+                    document: doc("guide/a.md"),
+                    format: "html".into(),
+                },
+                &ctx,
+            )
+            .await
+            .unwrap();
+        let page = String::from_utf8(rendered.output).unwrap();
+        let tags = "<script src=\"../ext/b.js\" defer></script>\n\
+                    <link rel=\"stylesheet\" href=\"../ext/a&amp;b.css\">\n\
+                    </head>";
+        assert!(page.contains(tags), "{page}");
+        assert_eq!(page.matches("ext/").count(), 2, "{page}");
+    }
+
+    #[test]
+    fn html_asset_kinds_are_lowercase() {
+        let asset = HtmlAsset {
+            path: "x.css".into(),
+            kind: AssetKind::Css,
+        };
+        assert_eq!(
+            serde_json::to_value(&asset).unwrap(),
+            serde_json::json!({"path": "x.css", "kind": "css"})
+        );
+        assert_eq!(
+            serde_json::to_value(AssetKind::Js).unwrap(),
+            serde_json::json!("js")
+        );
     }
 
     #[test]
@@ -1302,6 +1520,19 @@ mod tests {
         let plugin = plugin();
         let setup = plugin.setup(&InitializeParams::default()).unwrap();
         let caps = plugin.capabilities_for(&setup);
+        let search_entries = serde_json::json!({
+            "collection": {
+                "name": "html-search-entries",
+                "shape": { "record": {
+                    "title": "string",
+                    "sections": { "list": { "record": {
+                        "id": "string",
+                        "title": "string",
+                        "text": "string",
+                    } } },
+                } },
+            }
+        });
         assert_eq!(
             serde_json::to_value(&caps.hooks).unwrap(),
             serde_json::json!([
@@ -1309,8 +1540,26 @@ mod tests {
                     "id": "files",
                     "scope": "project",
                     "stage": "assemble",
-                    "reads": [{ "export": "pages" }],
-                    "writes": [],
+                    "reads": [
+                        { "collection": {
+                            "name": "pages",
+                            "shape": { "record": {
+                                "source": "source",
+                                "path": "output-path",
+                                "metadata": { "map": "any" },
+                            } },
+                        } },
+                        search_entries,
+                    ],
+                    "writes": [
+                        { "collection": {
+                            "name": "files",
+                            "shape": { "record": {
+                                "path": "output-path",
+                                "content": "file",
+                            } },
+                        } },
+                    ],
                 },
             ])
         );
@@ -1320,7 +1569,19 @@ mod tests {
         );
         assert_eq!(
             serde_json::to_value(&caps.render).unwrap(),
-            serde_json::json!({ "formats": ["html"] })
+            serde_json::json!({
+                "formats": ["html"],
+                "reads": [
+                    { "collection": {
+                        "name": "html-assets",
+                        "shape": { "record": {
+                            "path": "output-path",
+                            "kind": { "enum": ["css", "js"] },
+                        } },
+                    } },
+                ],
+                "writes": [search_entries],
+            })
         );
     }
 }
