@@ -105,7 +105,7 @@
 //! reads `html-assets` and writes each page's search entry to
 //! `html-search-entries` (see [`search`]). The files no single page makes
 //! (the assets, the search index and the sitemap) are written by one
-//! hook, `files`: project scope, stage `assemble`, reading the host's
+//! hook, `files`: project scope, stage `index`, reading the host's
 //! `pages` collection (every rendered page, with its metadata) and
 //! `html-search-entries`, and writing the host's `files` collection.
 
@@ -211,7 +211,7 @@ pub fn plugin() -> Plugin {
         .hook(
             // Every rendered page (and its search entry) in, output files
             // out.
-            Hook::project("files", Stage::Assemble)
+            Hook::project("files", Stage::Index)
                 .reads(&PAGES)
                 .reads(&search::SEARCH_ENTRIES)
                 .writes(&FILES),
@@ -1539,7 +1539,7 @@ mod tests {
                 {
                     "id": "files",
                     "scope": "project",
-                    "stage": "assemble",
+                    "stage": "index",
                     "reads": [
                         { "collection": {
                             "name": "pages",

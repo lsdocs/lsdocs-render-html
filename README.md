@@ -26,7 +26,7 @@ handle `HTML_ASSETS`):
   the page: a `css` as `<link rel="stylesheet" href>`, a `js` as
   `<script src defer>`. The writer writes the file itself, through the
   host's `files` collection. Write it before render (a project hook of
-  a stage up to `decorate`).
+  a stage up to `layout`).
 
 It also uses `html-search-entries` (`{title, sections: [{id, title,
 text}]}`), which the renderer writes (one entry per page, with a theme
@@ -65,7 +65,7 @@ Items marked `[ ]` under TODO are also limitations until done.
   theme, when one changes. Built-in themes report none.
 - Pages come from the `render` request. The files no single page makes
   (the theme's assets, `_lsdocs/search.json`, `sitemap.xml`) come from
-  one hook, `files` (project scope, stage `assemble`), which reads the
+  one hook, `files` (project scope, stage `index`), which reads the
   host's `pages` collection and the renderer's `html-search-entries`
   and writes the host's `files` collection (content in the plugin's
   stash). It is declared even when another renderer comes first in the
