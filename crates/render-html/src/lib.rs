@@ -1227,6 +1227,38 @@ mod tests {
     }
 
     #[test]
+    fn repo_link_follows_setting() {
+        let html = render_default(serde_json::json!({}), &doc("a.md")).unwrap();
+        assert!(!html.contains("lsd-repo"), "{html}");
+        let cases = [
+            ("https://github.com/lsdocs/lsdocs", "github"),
+            ("https://gitlab.com/a/b", "gitlab"),
+            ("https://codeberg.org/a/b", "codeberg"),
+            ("https://bitbucket.org/a/b", "bitbucket"),
+            ("https://git.example.com/a/b", "code"),
+        ];
+        for (url, icon) in cases {
+            let html = render_default(serde_json::json!({"repo_url": url}), &doc("a.md")).unwrap();
+            let link = format!("<a class=\"lsd-repo\" href=\"{url}\" title=\"Repository\">");
+            let at = html.find(&link);
+            assert!(at.is_some(), "{url}: {html}");
+            let at = at.unwrap();
+            assert!(html.find("<lsd-search").unwrap() < at, "{html}");
+            assert!(
+                html[at..].contains(&format!("data-icon=\"{icon}\"")),
+                "{url}: {}",
+                &html[at..at + 400]
+            );
+        }
+    }
+
+    #[test]
+    fn repo_url_must_be_a_string() {
+        let err = render_default(serde_json::json!({"repo_url": 1}), &doc("a.md")).unwrap_err();
+        assert!(err.contains("`repo_url` must be"), "{err}");
+    }
+
+    #[test]
     fn default_theme_settings_reach_the_page() {
         let html = render_default(
             serde_json::json!({
