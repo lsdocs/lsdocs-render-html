@@ -17,6 +17,7 @@ const english = {
   search_one: "1 result",
   search_many: "{count} results",
   search_failed: "Search is unavailable",
+  version: "Version",
 };
 
 /** A label's name. */

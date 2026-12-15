@@ -1227,6 +1227,57 @@ mod tests {
     }
 
     #[test]
+    fn picker_in_versioned_header() {
+        let theme = theme::load(DEFAULT_THEME, Path::new(""), None).unwrap();
+        let prepared = Prepared::new(&theme, None, "settings").unwrap();
+        let version = VersionsInfo {
+            version: "2.1".into(),
+            title: "2.1".into(),
+            aliases: vec![],
+            list: "../versions.json".into(),
+            versions: vec![ListedVersion {
+                version: "2.1".into(),
+                title: "Two \"one\" 'x' <y>".into(),
+                aliases: vec![],
+            }],
+        };
+        let html = render_page_with(
+            prepared.env(),
+            &doc("guide/a.md"),
+            &site(),
+            Some(&version),
+            &Options::default(),
+        )
+        .unwrap();
+        let at = html.find("<lsd-versions").unwrap();
+        let element = &html[at..at + html[at..].find('>').unwrap()];
+        assert!(
+            element.contains("data-list=\"../../versions.json\""),
+            "{element}"
+        );
+        assert!(element.contains("data-current=\"2.1\""), "{element}");
+        assert!(element.contains("data-page=\"guide/a.html\""), "{element}");
+        assert!(element.contains("data-fallback='[{"), "{element}");
+        // In single quotes, and parses back as the list.
+        let fallback = &element[element.find("data-fallback='").unwrap() + 15..];
+        let fallback = &fallback[..fallback.find('\'').unwrap()];
+        let parsed: serde_json::Value = serde_json::from_str(fallback).unwrap();
+        assert_eq!(parsed[0]["title"], "Two \"one\" 'x' <y>");
+        assert!(element.contains(" hidden"), "{element}");
+        assert!(html.find("<lsd-search").unwrap() < at, "{html}");
+        assert!(at < html.find("<lsd-palette").unwrap(), "{html}");
+    }
+
+    #[test]
+    fn picker_without_versions_has_no_list() {
+        let html = page(&doc("a.md"), &site()).unwrap();
+        let at = html.find("<lsd-versions").unwrap();
+        let element = &html[at..at + html[at..].find('>').unwrap()];
+        assert!(!element.contains("data-list"), "{element}");
+        assert!(element.contains("data-page=\"a.html\""), "{element}");
+    }
+
+    #[test]
     fn repo_link_follows_setting() {
         let html = render_default(serde_json::json!({}), &doc("a.md")).unwrap();
         assert!(!html.contains("lsd-repo"), "{html}");
