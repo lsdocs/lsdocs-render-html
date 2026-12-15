@@ -62,6 +62,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="readthedocs-addons-api-version" content="1">
+{%- if page.canonical %}
+<link rel="canonical" href="{{ page.canonical }}">
+{%- endif %}
 <script>try{var s=localStorage.getItem("lsd-scheme");if(s==="light"||s==="dark"||s==="auto")document.documentElement.setAttribute("data-lsd-scheme",s)}catch(e){}</script>
 <title>{% block title %}{% if site.title and site.title != page.title %}{{ page.title }} | {{ site.title }}{% else %}{{ page.title }}{% endif %}{% endblock %}</title>
 <link rel="stylesheet" href="{{ asset('content.css') }}">
