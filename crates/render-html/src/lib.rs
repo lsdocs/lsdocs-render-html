@@ -331,10 +331,7 @@ impl Html {
 /// collection.
 fn write_file(ctx: &Context, out: &mut ProjectOutput, file: OutputFile) -> PluginResult<()> {
     let content = ctx.stash().write(&file.path, &file.output)?;
-    out.add(
-        &FILES,
-        FileEntry::new(file.path, content.0),
-    )
+    out.add(&FILES, FileEntry::new(file.path, content.0))
 }
 
 /// The hook `files`: writes [`Html::files`] after rendering.
@@ -1554,6 +1551,7 @@ mod tests {
                             "shape": { "record": {
                                 "path": "output-path",
                                 "content": "file",
+                                "base": { "optional": { "enum": ["outside"] } },
                             } },
                         } },
                     ],
