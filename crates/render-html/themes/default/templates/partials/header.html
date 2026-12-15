@@ -9,6 +9,13 @@
 {%- if search_index %}
 <lsd-search class="lsd-search" data-index="{{ search_index | url }}" data-worker="{{ asset('js/search-worker.js') }}"></lsd-search>
 {%- endif %}
+{%- if theme.repo_url %}
+{%- set repo = theme.repo_url %}
+{%- set repo_icon = "github" if "//github.com/" in repo else "gitlab" if "//gitlab.com/" in repo else "codeberg" if "//codeberg.org/" in repo else "bitbucket" if "//bitbucket.org/" in repo else "code" %}
+<a class="lsd-repo" href="{{ repo | url }}" title="{{ t.repo }}"><span data-icon="{{ repo_icon }}">{{ icons.icon(repo_icon) }}</span></a>
+{%- endif %}
+<lsd-versions class="lsd-versions"
+{%- if site.version %} data-list="{{ site.version.list }}" data-current="{{ site.version.version }}" data-fallback='{{ site.version.versions | tojson }}'{% endif %} data-root="{{ page.root }}" data-page="{{ page.url }}" hidden></lsd-versions>
 <lsd-palette class="lsd-palette"></lsd-palette>
 </div>
 </header>

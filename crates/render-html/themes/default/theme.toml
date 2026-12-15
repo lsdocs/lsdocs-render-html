@@ -39,3 +39,7 @@ footer = ""
 # e.g. "https://example.com/repo/edit/main/docs/{path}"; empty: none.
 # Generated pages (`generated` metadata, set by the host) get none.
 edit_url = ""
+# The project's repository, linked from the header next to search: a URL,
+# e.g. "https://github.com/me/project" (GitHub, GitLab, Codeberg and
+# Bitbucket get their icon, others a generic one); empty: no link.
+repo_url = ""

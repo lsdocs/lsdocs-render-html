@@ -27,6 +27,8 @@
     stroke-linejoin: round;
   }
   img.lsd-icon { object-fit: contain; }
+  /* Brand marks are filled shapes, not strokes. */
+  .lsd-icon-brand { fill: currentColor; stroke: none; }
 
   /* Skip link: shown when focused. */
   .lsd-skip {
@@ -78,7 +80,35 @@
     margin-left: auto;
   }
   /* Slots for the theme's scripts: nothing shows without them. */
-  :is(lsd-search, lsd-palette):not(:defined) { display: none; }
+  :is(lsd-search, lsd-palette, lsd-versions):not(:defined) { display: none; }
+  /* The version picker: a select in the header's colors. */
+  .lsd-versions-select {
+    max-width: 10rem;
+    padding: 0.25rem 0.5rem;
+    color: inherit;
+    font: inherit;
+    font-size: 0.875rem;
+    background: rgb(255 255 255 / 0.12);
+    border: 0;
+    border-radius: 0.25rem;
+    cursor: pointer;
+
+    &:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+    & option { color: var(--lsd-fg); background: var(--lsd-bg); }
+  }
+  /* The repository link: an icon button, like the palette's. */
+  .lsd-repo {
+    display: grid;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    color: inherit;
+    border-radius: 50%;
+
+    &:hover { background: rgb(255 255 255 / 0.12); }
+    &:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+    & span { display: contents; }
+  }
   .lsd-palette-button {
     display: grid;
     place-items: center;

@@ -44,10 +44,12 @@
 //! | `page.url` | The output path, from the site root, e.g. `guide/intro.html`. |
 //! | `page.metadata` | All metadata (front matter, and what transformers added). |
 //! | `page.root` | Relative path from this page to the site root, e.g. `../`. |
+//! | `page.canonical` | The page's absolute URL (an `index.html` page's ends in its folder), when `site.base_url` is absolute; else undefined. |
 //! | `page.nav` | Site navigation from `transform-nav`, if it ran (`items`, `prev`, `next`). |
 //! | `page.toc` | The page's sections from `transform-toc`, if any (`[{id, title, level, children}]`). |
 //! | `page.previous`, `page.next` | The neighboring pages in the navigation (`title`, `source`), if any. |
-//! | `site.title`, `site.base_url` | From `[site]` in `lsdocs.toml`. |
+//! | `site.title`, `site.base_url` | From `[site]` in `lsdocs.toml`; in a versioned build `base_url` ends in the version's folder. |
+//! | `site.version` | In a versioned build, the `versions` entry (`version`, `title`, `aliases`, `versions`: every version's `{version, title, aliases}`, and `list`: the URL of `versions.json` relative to the page); else undefined. |
 //! | `theme` | The theme's settings: its defaults, with `theme_settings` on top. |
 //! | `lsdocs.version` | lsdocs' version. |
 //! | `search_index` | `_lsdocs/search.json`, if the theme uses search (`search = true` in its `theme.toml`). |
@@ -101,8 +103,13 @@
 //! relative to the page, just before `</head>`. The files themselves are
 //! the writer's to write (through the host's `files` collection).
 //!
+//! A plugin building versioned docs (the `versions` builtin, or one
+//! replacing it) writes the collection [`VERSIONS`] (`versions`, one
+//! [`VersionsInfo`]), which the renderer reads into `site.version`;
+//! without a writer the build is unversioned.
+//!
 //! Pages are rendered by the `render` request, which is not a hook; it
-//! reads `html-assets` and writes each page's search entry to
+//! reads `html-assets` and `versions` and writes each page's search entry to
 //! `html-search-entries` (see [`search`]). The files no single page makes
 //! (the assets, the search index and the sitemap) are written by one
 //! hook, `files`: project scope, stage `index`, reading the host's
@@ -133,6 +140,9 @@ pub mod assets;
 mod body;
 pub mod search;
 pub mod theme;
+pub mod versions;
+
+pub use versions::{ListedVersion, VERSIONS, VersionsInfo};
 
 pub use assets::{Assets, OutputFile};
 pub use body::{body, escape, link_href, output_path, rewrite_link};
@@ -299,12 +309,8 @@ impl Html {
         if wanted == Some(false) {
             return Ok(());
         }
-        let base = ctx
-            .site()
-            .base_url
-            .as_deref()
-            .filter(|url| url.starts_with("https://") || url.starts_with("http://"));
-        match base {
+        let site = ctx.site();
+        match absolute_base(&site) {
             Some(base) => write_file(
                 ctx,
                 out,
@@ -331,13 +337,7 @@ impl Html {
 /// collection.
 fn write_file(ctx: &Context, out: &mut ProjectOutput, file: OutputFile) -> PluginResult<()> {
     let content = ctx.stash().write(&file.path, &file.output)?;
-    out.add(
-        &FILES,
-        FileEntry {
-            path: file.path,
-            content: content.0,
-        },
-    )
+    out.add(&FILES, FileEntry::new(file.path, content.0))
 }
 
 /// The hook `files`: writes [`Html::files`] after rendering.
@@ -360,7 +360,7 @@ impl Renderer for Html {
     }
 
     fn reads(&self) -> Vec<Data> {
-        vec![HTML_ASSETS.data()]
+        vec![HTML_ASSETS.data(), VERSIONS.data()]
     }
 
     fn writes(&self) -> Vec<Data> {
@@ -378,7 +378,14 @@ impl Renderer for Html {
         let options = Options::from_value(ctx.settings());
         let assets = ctx.entries(&HTML_ASSETS)?;
         let assets: Vec<HtmlAsset> = assets.iter().map(|a| a.value.clone()).collect();
-        let html = render_page(prepared.env(), &params.document, ctx.site(), &options)?;
+        let version = ctx.entries(&VERSIONS)?.first().map(|e| e.value.clone());
+        let html = render_page_with(
+            prepared.env(),
+            &params.document,
+            &ctx.site(),
+            version.as_ref(),
+            &options,
+        )?;
         let mut result = RenderResult {
             output: link_assets(html, &params.document.source, &assets).into_bytes(),
             extension: "html".into(),
@@ -556,14 +563,44 @@ pub fn link_assets(mut html: String, source: &str, assets: &[HtmlAsset]) -> Stri
     html
 }
 
-/// Renders a full page with the given template environment.
+/// Renders a full page with the given template environment, in an
+/// unversioned build.
 pub fn render_page(
     env: &Environment<'_>,
     doc: &Document,
     site: &SiteInfo,
     options: &Options,
 ) -> Result<String, minijinja::Error> {
+    render_page_with(env, doc, site, None, options)
+}
+
+/// Renders a full page with the given template environment; `version`
+/// is the `versions` entry of a versioned build.
+pub fn render_page_with(
+    env: &Environment<'_>,
+    doc: &Document,
+    site: &SiteInfo,
+    version: Option<&VersionsInfo>,
+    options: &Options,
+) -> Result<String, minijinja::Error> {
     let depth = doc.source.matches('/').count();
+    let root = "../".repeat(depth);
+    // URLs are escaped here: minijinja would also escape every `/`.
+    let canonical = absolute_base(site).map(|base| {
+        Value::from_safe_string(escape(&format!(
+            "{base}/{}",
+            url_path(directory_url(&output_path(&doc.source)))
+        )))
+    });
+    let version = version.map(|v| {
+        context! {
+            version => &v.version,
+            title => &v.title,
+            aliases => &v.aliases,
+            list => Value::from_safe_string(escape(&format!("{root}{}", v.list))),
+            versions => Value::from(Serde(&v.versions)),
+        }
+    });
     let nav = doc.metadata.get("nav");
     let neighbor = |key: &str| {
         nav.and_then(|nav| nav.get(key))
@@ -583,11 +620,13 @@ pub fn render_page(
             previous => neighbor("prev"),
             next => neighbor("next"),
             // Only ever `../` repeated, so it needs no escaping.
-            root => Value::from_safe_string("../".repeat(depth)),
+            root => Value::from_safe_string(root),
+            canonical => canonical,
         },
         site => context! {
             title => &site.title,
             base_url => &site.base_url,
+            version => version,
         },
     })
 }
@@ -597,6 +636,23 @@ pub fn page(doc: &Document, site: &SiteInfo) -> Result<String, String> {
     let theme = theme::load(DEFAULT_THEME, Path::new(""), None)?;
     let prepared = Prepared::new(&theme, None, "settings")?;
     render_page(prepared.env(), doc, site, &Options::default()).map_err(|e| e.to_string())
+}
+
+/// The site's `base_url` without its trailing `/`, if it is absolute
+/// (`http://` or `https://`).
+fn absolute_base(site: &SiteInfo) -> Option<&str> {
+    site.base_url
+        .as_deref()
+        .filter(|url| url.starts_with("https://") || url.starts_with("http://"))
+        .map(|url| url.trim_end_matches('/'))
+}
+
+/// A page's path as linked: an `index.html` page by its directory.
+fn directory_url(path: &str) -> &str {
+    match path.strip_suffix("index.html") {
+        Some(dir) if dir.is_empty() || dir.ends_with('/') => dir,
+        _ => path,
+    }
 }
 
 /// A sitemap (sitemaps.org protocol) of the rendered pages, with URLs under
@@ -611,13 +667,9 @@ pub fn sitemap(base: &str, pages: &[RenderedPage]) -> String {
         if page.metadata.get("sitemap").and_then(|v| v.as_bool()) == Some(false) {
             continue;
         }
-        let path = match page.path.strip_suffix("index.html") {
-            Some(dir) if dir.is_empty() || dir.ends_with('/') => dir,
-            _ => &page.path,
-        };
         out.push_str(&format!(
             "  <url><loc>{}</loc></url>\n",
-            escape(&format!("{base}/{}", url_path(path)))
+            escape(&format!("{base}/{}", url_path(directory_url(&page.path))))
         ));
     }
     out.push_str("</urlset>\n");
@@ -703,6 +755,79 @@ mod tests {
         let theme = theme::load(spec, root, overrides.map(Path::new))?;
         let prepared = Prepared::new(&theme, None, "settings.toml")?;
         render_page(prepared.env(), doc, &site(), &Options::default()).map_err(|e| e.to_string())
+    }
+
+    #[test]
+    fn canonical_from_absolute_base_url() {
+        let mut site = site();
+        site.base_url = Some("https://x.org/2.1/".into());
+        let html = page(&doc("guide/a.md"), &site).unwrap();
+        assert!(
+            html.contains("<link rel=\"canonical\" href=\"https://x.org/2.1/guide/a.html\">"),
+            "{html}"
+        );
+        let html = page(&doc("index.md"), &site).unwrap();
+        assert!(
+            html.contains("<link rel=\"canonical\" href=\"https://x.org/2.1/\">"),
+            "{html}"
+        );
+        for base in [Some("/docs/"), None] {
+            site.base_url = base.map(Into::into);
+            let html = page(&doc("guide/a.md"), &site).unwrap();
+            assert!(!html.contains("rel=\"canonical\""), "{base:?}: {html}");
+        }
+    }
+
+    #[test]
+    fn versions_entry_reaches_templates() {
+        let root = temp("versions");
+        write(
+            &root.join("over/templates/page.html"),
+            "{% if site.version %}{{ site.version.version }} {{ site.version.list }} \
+             {{ site.version.versions | length }}{% else %}none{% endif %}",
+        );
+        let theme = theme::load("default", &root, Some(Path::new("over"))).unwrap();
+        let prepared = Prepared::new(&theme, None, "settings.toml").unwrap();
+        let version = VersionsInfo {
+            version: "2.1".into(),
+            title: "2.1".into(),
+            aliases: vec!["latest".into()],
+            list: "../versions.json".into(),
+            versions: vec![ListedVersion {
+                version: "2.1".into(),
+                title: "2.1".into(),
+                aliases: vec!["latest".into()],
+            }],
+        };
+        let html = render_page_with(
+            prepared.env(),
+            &doc("guide/a.md"),
+            &site(),
+            Some(&version),
+            &Options::default(),
+        )
+        .unwrap();
+        assert_eq!(html, "2.1 ../../versions.json 1");
+        let html = render_page(
+            prepared.env(),
+            &doc("guide/a.md"),
+            &site(),
+            &Options::default(),
+        )
+        .unwrap();
+        assert_eq!(html, "none");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn rtd_meta_on_every_page() {
+        for source in ["index.md", "guide/a.md"] {
+            let html = page(&doc(source), &site()).unwrap();
+            assert!(
+                html.contains("<meta name=\"readthedocs-addons-api-version\" content=\"1\">"),
+                "{html}"
+            );
+        }
     }
 
     #[test]
@@ -1102,6 +1227,89 @@ mod tests {
     }
 
     #[test]
+    fn picker_in_versioned_header() {
+        let theme = theme::load(DEFAULT_THEME, Path::new(""), None).unwrap();
+        let prepared = Prepared::new(&theme, None, "settings").unwrap();
+        let version = VersionsInfo {
+            version: "2.1".into(),
+            title: "2.1".into(),
+            aliases: vec![],
+            list: "../versions.json".into(),
+            versions: vec![ListedVersion {
+                version: "2.1".into(),
+                title: "Two \"one\" 'x' <y>".into(),
+                aliases: vec![],
+            }],
+        };
+        let html = render_page_with(
+            prepared.env(),
+            &doc("guide/a.md"),
+            &site(),
+            Some(&version),
+            &Options::default(),
+        )
+        .unwrap();
+        let at = html.find("<lsd-versions").unwrap();
+        let element = &html[at..at + html[at..].find('>').unwrap()];
+        assert!(
+            element.contains("data-list=\"../../versions.json\""),
+            "{element}"
+        );
+        assert!(element.contains("data-current=\"2.1\""), "{element}");
+        assert!(element.contains("data-page=\"guide/a.html\""), "{element}");
+        assert!(element.contains("data-fallback='[{"), "{element}");
+        // In single quotes, and parses back as the list.
+        let fallback = &element[element.find("data-fallback='").unwrap() + 15..];
+        let fallback = &fallback[..fallback.find('\'').unwrap()];
+        let parsed: serde_json::Value = serde_json::from_str(fallback).unwrap();
+        assert_eq!(parsed[0]["title"], "Two \"one\" 'x' <y>");
+        assert!(element.contains(" hidden"), "{element}");
+        assert!(html.find("<lsd-search").unwrap() < at, "{html}");
+        assert!(at < html.find("<lsd-palette").unwrap(), "{html}");
+    }
+
+    #[test]
+    fn picker_without_versions_has_no_list() {
+        let html = page(&doc("a.md"), &site()).unwrap();
+        let at = html.find("<lsd-versions").unwrap();
+        let element = &html[at..at + html[at..].find('>').unwrap()];
+        assert!(!element.contains("data-list"), "{element}");
+        assert!(element.contains("data-page=\"a.html\""), "{element}");
+    }
+
+    #[test]
+    fn repo_link_follows_setting() {
+        let html = render_default(serde_json::json!({}), &doc("a.md")).unwrap();
+        assert!(!html.contains("lsd-repo"), "{html}");
+        let cases = [
+            ("https://github.com/lsdocs/lsdocs", "github"),
+            ("https://gitlab.com/a/b", "gitlab"),
+            ("https://codeberg.org/a/b", "codeberg"),
+            ("https://bitbucket.org/a/b", "bitbucket"),
+            ("https://git.example.com/a/b", "code"),
+        ];
+        for (url, icon) in cases {
+            let html = render_default(serde_json::json!({"repo_url": url}), &doc("a.md")).unwrap();
+            let link = format!("<a class=\"lsd-repo\" href=\"{url}\" title=\"Repository\">");
+            let at = html.find(&link);
+            assert!(at.is_some(), "{url}: {html}");
+            let at = at.unwrap();
+            assert!(html.find("<lsd-search").unwrap() < at, "{html}");
+            assert!(
+                html[at..].contains(&format!("data-icon=\"{icon}\"")),
+                "{url}: {}",
+                &html[at..at + 400]
+            );
+        }
+    }
+
+    #[test]
+    fn repo_url_must_be_a_string() {
+        let err = render_default(serde_json::json!({"repo_url": 1}), &doc("a.md")).unwrap_err();
+        assert!(err.contains("`repo_url` must be"), "{err}");
+    }
+
+    #[test]
     fn default_theme_settings_reach_the_page() {
         let html = render_default(
             serde_json::json!({
@@ -1371,6 +1579,7 @@ mod tests {
         let ctx = lsdocs_plugin_sdk::testing::context(&setup);
         let plugin = plugin();
         deliver(&plugin, &ctx, "html-assets", vec![]).await;
+        deliver(&plugin, &ctx, "versions", vec![]).await;
         let rendered = plugin
             .render(
                 RenderParams {
@@ -1481,6 +1690,7 @@ mod tests {
             ],
         )
         .await;
+        deliver(&plugin, &ctx, "versions", vec![]).await;
         let rendered = plugin
             .render(
                 RenderParams {
@@ -1557,6 +1767,7 @@ mod tests {
                             "shape": { "record": {
                                 "path": "output-path",
                                 "content": "file",
+                                "base": { "optional": { "enum": ["outside"] } },
                             } },
                         } },
                     ],
@@ -1577,6 +1788,20 @@ mod tests {
                         "shape": { "record": {
                             "path": "output-path",
                             "kind": { "enum": ["css", "js"] },
+                        } },
+                    } },
+                    { "collection": {
+                        "name": "versions",
+                        "shape": { "record": {
+                            "version": "string",
+                            "title": "string",
+                            "aliases": { "list": "string" },
+                            "list": "string",
+                            "versions": { "list": { "record": {
+                                "version": "string",
+                                "title": "string",
+                                "aliases": { "list": "string" },
+                            } } },
                         } },
                     } },
                 ],

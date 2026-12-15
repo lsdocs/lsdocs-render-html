@@ -15,9 +15,10 @@ writing themes.
 
 ## Collections
 
-The renderer reads one collection other plugins can write, and the
-crate exports its entry type (`HtmlAsset`, with `AssetKind`, and the
-handle `HTML_ASSETS`):
+The renderer reads two collections other plugins can write, and the
+crate exports their entry types (`HtmlAsset`, with `AssetKind`, and the
+handle `HTML_ASSETS`; `VersionsInfo`, with `ListedVersion`, and the
+handle `VERSIONS`):
 
 - `html-assets`: stylesheets and scripts added to every page. Each entry
   is `{path: output-path, kind: "css" | "js"}`, e.g.
@@ -27,6 +28,13 @@ handle `HTML_ASSETS`):
   `<script src defer>`. The writer writes the file itself, through the
   host's `files` collection. Write it before render (a project hook of
   a stage up to `layout`).
+- `versions`: in a versioned build, one entry from the plugin building
+  versions (the `versions` builtin, or one replacing it): `{version,
+  title, aliases, list, versions: [{version, title, aliases}]}`, `list`
+  being the URL of mike's `versions.json` relative to the version's
+  folder. Templates get it as `site.version`; the `default` theme's
+  version picker reads the list it names. Without it the build is
+  unversioned.
 
 It also uses `html-search-entries` (`{title, sections: [{id, title,
 text}]}`), which the renderer writes (one entry per page, with a theme
@@ -71,11 +79,24 @@ Items marked `[ ]` under TODO are also limitations until done.
   stash). It is declared even when another renderer comes first in the
   config and renders the pages; it then still writes these files.
 
+- The `default` theme's version picker checks that the current page
+  exists in the chosen version with a `HEAD` request; a host that
+  refuses `HEAD` sends readers to that version's home page. Over
+  `file://` the list cannot be fetched: the picker shows the versions
+  known when the page was built.
+- The version picker takes ReadTheDocs' versions from the
+  `readthedocs-addons-data-ready` event; if RTD's script fires it
+  before the theme's scripts run, the picker stays hidden on that page.
+  lsdocs' own list (the `versions` plugin) always wins over RTD's.
+
 ## TODO
 
 - [ ] The `default` theme's social icons are a few generic ones drawn for
-      it (`link`, `mail`, `rss`, `chat`, `code`) or an image; no brand
-      icons (GitHub, Mastodon, ...) yet, which need a licensed icon set.
+      it (`link`, `mail`, `rss`, `chat`, `code`) or an image; brand marks
+      (from Simple Icons, CC0) are only used for the repository link
+      (`repo_url`) so far.
+- [ ] A language picker from ReadTheDocs' `projects.translations` (and
+      lsdocs' own translations, once i18n builds exist).
 
 From the flagship theme's plan (Phase 13):
 
