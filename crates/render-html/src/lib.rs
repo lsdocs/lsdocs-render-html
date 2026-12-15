@@ -299,8 +299,8 @@ impl Html {
         if wanted == Some(false) {
             return Ok(());
         }
-        let base = ctx
-            .site()
+        let site = ctx.site();
+        let base = site
             .base_url
             .as_deref()
             .filter(|url| url.starts_with("https://") || url.starts_with("http://"));
@@ -333,10 +333,7 @@ fn write_file(ctx: &Context, out: &mut ProjectOutput, file: OutputFile) -> Plugi
     let content = ctx.stash().write(&file.path, &file.output)?;
     out.add(
         &FILES,
-        FileEntry {
-            path: file.path,
-            content: content.0,
-        },
+        FileEntry::new(file.path, content.0),
     )
 }
 
@@ -378,7 +375,7 @@ impl Renderer for Html {
         let options = Options::from_value(ctx.settings());
         let assets = ctx.entries(&HTML_ASSETS)?;
         let assets: Vec<HtmlAsset> = assets.iter().map(|a| a.value.clone()).collect();
-        let html = render_page(prepared.env(), &params.document, ctx.site(), &options)?;
+        let html = render_page(prepared.env(), &params.document, &ctx.site(), &options)?;
         let mut result = RenderResult {
             output: link_assets(html, &params.document.source, &assets).into_bytes(),
             extension: "html".into(),
