@@ -92,7 +92,12 @@ fn add_text(node: &Node, out: &mut String) {
         other => {
             let block = !matches!(
                 other,
-                Node::Emphasis(_) | Node::Strong(_) | Node::Link(_) | Node::Custom(_)
+                Node::Emphasis(_)
+                    | Node::Strong(_)
+                    | Node::Subscript(_)
+                    | Node::Superscript(_)
+                    | Node::Link(_)
+                    | Node::Custom(_)
             );
             if block {
                 out.push(' ');
@@ -181,6 +186,31 @@ mod tests {
             children,
             ..Sec::default()
         })
+    }
+
+    #[test]
+    fn sub_and_superscript_text_runs_on() {
+        use lsdocs_plugin_sdk::doctree::{Subscript, Superscript};
+        let mut doc = Document::new("a.md");
+        doc.children = vec![section(
+            "a",
+            vec![
+                heading(1, "A"),
+                para(vec![
+                    text("H"),
+                    Node::Subscript(Subscript {
+                        children: vec![text("2")],
+                        ..Subscript::default()
+                    }),
+                    text("O and x"),
+                    Node::Superscript(Superscript {
+                        children: vec![text("2")],
+                        ..Superscript::default()
+                    }),
+                ]),
+            ],
+        )];
+        assert_eq!(sections(&doc)[0].text, "H2O and x2");
     }
 
     #[test]
