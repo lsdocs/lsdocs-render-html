@@ -92,6 +92,8 @@
   /* Prose. */
   .lsd-article {
     overflow-wrap: break-word;
+    /* Holds floated images and figures. */
+    display: flow-root;
 
     & :is(h1, h2, h3, h4, h5, h6) {
       line-height: 1.3;
@@ -320,8 +322,8 @@
   }
 
   /* Image and figure alignment: floated, centered, or within the line. */
-  .lsd-align-left { float: left; margin: 0 1em 1em 0; }
-  .lsd-align-right { float: right; margin: 0 0 1em 1em; }
+  .lsd-align-left { float: left; clear: left; margin: 0 1em 1em 0; }
+  .lsd-align-right { float: right; clear: right; margin: 0 0 1em 1em; }
   img.lsd-align-center { display: block; margin-inline: auto; }
   figure.lsd-align-center { margin-inline: auto; }
   .lsd-align-top { vertical-align: top; }

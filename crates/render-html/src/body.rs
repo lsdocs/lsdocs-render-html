@@ -437,8 +437,9 @@ fn render(opts: &Page<'_>, node: &Node, out: &mut String) {
                     }
                     let (colspan, rowspan, stub) = match cell {
                         Node::TableCell(c) => (
-                            c.colspan.unwrap_or(1).max(1),
-                            c.rowspan.unwrap_or(1).max(1),
+                            // HTML's own limits (and a bound on `taken`).
+                            c.colspan.unwrap_or(1).clamp(1, 1000),
+                            c.rowspan.unwrap_or(1).clamp(1, 65534),
                             c.header,
                         ),
                         _ => (1, 1, false),
@@ -827,6 +828,22 @@ mod tests {
                 .collect(),
             ..Table::default()
         })
+    }
+
+    #[test]
+    fn huge_spans_are_clamped_like_html() {
+        let html = render_nodes(vec![table(
+            Vec::new(),
+            vec![vec![lsdocs_plugin_sdk::doctree::TableCell {
+                colspan: Some(4_000_000_000),
+                rowspan: Some(4_000_000_000),
+                ..cell("a")
+            }]],
+        )]);
+        assert!(
+            html.contains("<td colspan=\"1000\" rowspan=\"65534\">a</td>"),
+            "{html}"
+        );
     }
 
     #[test]
