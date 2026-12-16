@@ -7,7 +7,8 @@
 //! them. Change them with care.
 
 use lsdocs_plugin_sdk::doctree::{
-    Admonition, Align, Caption, CodeBlock, Custom, Document, Heading, Link, LinkTarget, Node,
+    Admonition, Align, Caption, CodeBlock, Custom, Document, Heading, ImageAlign, Link, LinkTarget,
+    Node,
 };
 use lsdocs_plugin_sdk::relative_path;
 
@@ -161,6 +162,19 @@ fn wrap(opts: &Page<'_>, tag: &str, attrs: &str, nodes: &[Node], out: &mut Strin
     out.push_str(&format!("</{tag}>"));
     if newline {
         out.push('\n');
+    }
+}
+
+/// A `style` attribute giving a width and height, or nothing.
+fn size_style(width: Option<&str>, height: Option<&str>) -> String {
+    let parts: Vec<String> = [("width", width), ("height", height)]
+        .into_iter()
+        .filter_map(|(name, value)| value.map(|v| format!("{name}: {v}")))
+        .collect();
+    if parts.is_empty() {
+        String::new()
+    } else {
+        format!(" style=\"{}\"", escape(&parts.join("; ")))
     }
 }
 
@@ -408,21 +422,59 @@ fn render(opts: &Page<'_>, node: &Node, out: &mut String) {
         Node::CodeBlock(_) => code_figure(opts, None, node, None, out),
         Node::Table(n) => {
             out.push_str("<div class=\"lsd-table\">\n<table>\n");
+            // How many more rows each column is taken by a cell above.
+            let mut taken: Vec<u32> = Vec::new();
             for row in &n.children {
                 let Node::TableRow(row) = row else {
                     render(opts, row, out);
                     continue;
                 };
-                let cell_tag = if row.header { "th" } else { "td" };
                 out.push_str("<tr>");
-                for (i, cell) in row.children.iter().enumerate() {
-                    let style = match n.align.get(i) {
+                let mut column = 0;
+                for cell in &row.children {
+                    while taken.get(column).is_some_and(|&rows| rows > 0) {
+                        column += 1;
+                    }
+                    let (colspan, rowspan, stub) = match cell {
+                        Node::TableCell(c) => (
+                            c.colspan.unwrap_or(1).max(1),
+                            c.rowspan.unwrap_or(1).max(1),
+                            c.header,
+                        ),
+                        _ => (1, 1, false),
+                    };
+                    let (tag, mut attrs) = if row.header {
+                        ("th", String::new())
+                    } else if stub {
+                        ("th", " scope=\"row\"".to_owned())
+                    } else {
+                        ("td", String::new())
+                    };
+                    if colspan > 1 {
+                        attrs.push_str(&format!(" colspan=\"{colspan}\""));
+                    }
+                    if rowspan > 1 {
+                        attrs.push_str(&format!(" rowspan=\"{rowspan}\""));
+                    }
+                    attrs.push_str(match n.align.get(column) {
                         Some(Align::Left) => " style=\"text-align: left\"",
                         Some(Align::Center) => " style=\"text-align: center\"",
                         Some(Align::Right) => " style=\"text-align: right\"",
                         _ => "",
-                    };
-                    wrap(opts, cell_tag, style, cell.children(), out, false);
+                    });
+                    wrap(opts, tag, &attrs, cell.children(), out, false);
+                    let end = column + colspan as usize;
+                    if taken.len() < end {
+                        taken.resize(end, 0);
+                    }
+                    for rows in &mut taken[column..end] {
+                        *rows = rowspan;
+                    }
+                    column = end;
+                }
+                // This row is done with the cells above it.
+                for rows in &mut taken {
+                    *rows = rows.saturating_sub(1);
                 }
                 out.push_str("</tr>\n");
             }
@@ -439,6 +491,8 @@ fn render(opts: &Page<'_>, node: &Node, out: &mut String) {
         Node::Text(n) => out.push_str(&escape(&n.value)),
         Node::Emphasis(n) => wrap(opts, "em", "", &n.children, out, false),
         Node::Strong(n) => wrap(opts, "strong", "", &n.children, out, false),
+        Node::Subscript(n) => wrap(opts, "sub", "", &n.children, out, false),
+        Node::Superscript(n) => wrap(opts, "sup", "", &n.children, out, false),
         Node::InlineCode(n) => out.push_str(&format!("<code>{}</code>", escape(&n.value))),
         Node::Link(n) => {
             let attrs = format!(
@@ -448,12 +502,27 @@ fn render(opts: &Page<'_>, node: &Node, out: &mut String) {
             );
             wrap(opts, "a", &attrs, &n.children, out, false);
         }
-        Node::Image(n) => out.push_str(&format!(
-            "<img src=\"{}\" alt=\"{}\"{}>",
-            escape(&n.url),
-            escape(&n.alt),
-            title_attr(&n.title)
-        )),
+        Node::Image(n) => {
+            out.push_str(&format!(
+                "<img src=\"{}\" alt=\"{}\"{}",
+                escape(&n.url),
+                escape(&n.alt),
+                title_attr(&n.title)
+            ));
+            if let Some(align) = n.align {
+                let align = match align {
+                    ImageAlign::Left => "left",
+                    ImageAlign::Center => "center",
+                    ImageAlign::Right => "right",
+                    ImageAlign::Top => "top",
+                    ImageAlign::Middle => "middle",
+                    ImageAlign::Bottom => "bottom",
+                };
+                out.push_str(&format!(" class=\"lsd-align-{align}\""));
+            }
+            out.push_str(&size_style(n.width.as_deref(), n.height.as_deref()));
+            out.push('>');
+        }
         Node::LineBreak(_) => out.push_str("<br>\n"),
         Node::Admonition(n) => {
             let title = n.title.clone().unwrap_or_else(|| capitalize(&n.kind));
@@ -503,9 +572,16 @@ fn render(opts: &Page<'_>, node: &Node, out: &mut String) {
             }
         }
         Node::Figure(n) => {
+            let align = match n.align {
+                Some(Align::Left) => " lsd-align-left",
+                Some(Align::Center) => " lsd-align-center",
+                Some(Align::Right) => " lsd-align-right",
+                _ => "",
+            };
             out.push_str(&format!(
-                "<figure class=\"lsd-figure\"{}>\n",
-                id_attr(&n.id)
+                "<figure class=\"lsd-figure{align}\"{}{}>\n",
+                id_attr(&n.id),
+                size_style(n.width.as_deref(), None)
             ));
             children(opts, &n.children, out);
             out.push_str("</figure>\n");
@@ -597,7 +673,19 @@ fn render(opts: &Page<'_>, node: &Node, out: &mut String) {
                 .and_then(serde_json::Value::as_str)
                 .filter(|t| INLINE_TAGS.contains(t))
                 .unwrap_or("span");
-            let mut attrs = format!(" class=\"lsd-{}\"", escape(&n.kind));
+            let mut class = format!("lsd-{}", n.kind);
+            for extra in n
+                .attrs
+                .get("classes")
+                .and_then(serde_json::Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(serde_json::Value::as_str)
+            {
+                class.push(' ');
+                class.push_str(extra);
+            }
+            let mut attrs = format!(" class=\"{}\"", escape(&class));
             if let Some(title) = n.attrs.get("title").and_then(serde_json::Value::as_str) {
                 attrs.push_str(&format!(" title=\"{}\"", escape(title)));
             }
@@ -715,6 +803,177 @@ mod tests {
         let mut doc = Document::new("a.md");
         doc.children = nodes;
         body(&doc, &Options::default())
+    }
+
+    fn cell(text_: &str) -> lsdocs_plugin_sdk::doctree::TableCell {
+        lsdocs_plugin_sdk::doctree::TableCell {
+            children: vec![text(text_)],
+            ..Default::default()
+        }
+    }
+
+    fn table(align: Vec<Align>, rows: Vec<Vec<lsdocs_plugin_sdk::doctree::TableCell>>) -> Node {
+        use lsdocs_plugin_sdk::doctree::{Table, TableRow};
+        Node::Table(Table {
+            align,
+            children: rows
+                .into_iter()
+                .map(|cells| {
+                    Node::TableRow(TableRow {
+                        children: cells.into_iter().map(Node::TableCell).collect(),
+                        ..TableRow::default()
+                    })
+                })
+                .collect(),
+            ..Table::default()
+        })
+    }
+
+    #[test]
+    fn cell_spans() {
+        let html = render_nodes(vec![table(
+            Vec::new(),
+            vec![vec![lsdocs_plugin_sdk::doctree::TableCell {
+                colspan: Some(2),
+                rowspan: Some(2),
+                ..cell("a")
+            }]],
+        )]);
+        assert!(
+            html.contains("<td colspan=\"2\" rowspan=\"2\">a</td>"),
+            "{html}"
+        );
+    }
+
+    #[test]
+    fn alignment_skips_cells_spanned_from_above() {
+        let html = render_nodes(vec![table(
+            vec![Align::Left, Align::Center, Align::Right],
+            vec![
+                vec![
+                    lsdocs_plugin_sdk::doctree::TableCell {
+                        rowspan: Some(2),
+                        ..cell("a")
+                    },
+                    cell("b"),
+                    cell("c"),
+                ],
+                vec![cell("d"), cell("e")],
+            ],
+        )]);
+        assert!(
+            html.contains("<td style=\"text-align: center\">d</td>"),
+            "{html}"
+        );
+        assert!(
+            html.contains("<td style=\"text-align: right\">e</td>"),
+            "{html}"
+        );
+    }
+
+    #[test]
+    fn colspan_moves_the_next_cells_column() {
+        let html = render_nodes(vec![table(
+            vec![Align::Left, Align::Center, Align::Right],
+            vec![vec![
+                lsdocs_plugin_sdk::doctree::TableCell {
+                    colspan: Some(2),
+                    ..cell("a")
+                },
+                cell("b"),
+            ]],
+        )]);
+        assert!(
+            html.contains("<td style=\"text-align: right\">b</td>"),
+            "{html}"
+        );
+    }
+
+    #[test]
+    fn stub_cells() {
+        let html = render_nodes(vec![table(
+            Vec::new(),
+            vec![vec![
+                lsdocs_plugin_sdk::doctree::TableCell {
+                    header: true,
+                    ..cell("k")
+                },
+                cell("v"),
+            ]],
+        )]);
+        assert!(
+            html.contains("<th scope=\"row\">k</th><td>v</td>"),
+            "{html}"
+        );
+    }
+
+    #[test]
+    fn image_size_and_align() {
+        use lsdocs_plugin_sdk::doctree::{Image, ImageAlign};
+        let html = render_nodes(vec![Node::Image(Image {
+            url: "a.png".into(),
+            alt: "A".into(),
+            width: Some("200px".into()),
+            height: Some("50%".into()),
+            align: Some(ImageAlign::Middle),
+            ..Image::default()
+        })]);
+        assert_eq!(
+            html.trim(),
+            "<img src=\"a.png\" alt=\"A\" class=\"lsd-align-middle\" style=\"width: 200px; height: 50%\">"
+        );
+    }
+
+    #[test]
+    fn figure_width_and_align() {
+        use lsdocs_plugin_sdk::doctree::Figure;
+        let html = render_nodes(vec![Node::Figure(Figure {
+            width: Some("60%".into()),
+            align: Some(Align::Right),
+            ..Figure::default()
+        })]);
+        assert!(
+            html.contains("<figure class=\"lsd-figure lsd-align-right\" style=\"width: 60%\">"),
+            "{html}"
+        );
+    }
+
+    #[test]
+    fn sub_and_sup() {
+        use lsdocs_plugin_sdk::doctree::{Subscript, Superscript};
+        let html = render_nodes(vec![Node::Paragraph(Paragraph {
+            children: vec![
+                Node::Subscript(Subscript {
+                    children: vec![text("2")],
+                    ..Subscript::default()
+                }),
+                Node::Superscript(Superscript {
+                    children: vec![text("n")],
+                    ..Superscript::default()
+                }),
+            ],
+            ..Paragraph::default()
+        })]);
+        assert!(html.contains("<sub>2</sub><sup>n</sup>"), "{html}");
+    }
+
+    #[test]
+    fn inline_custom_classes() {
+        use lsdocs_plugin_sdk::doctree::Custom;
+        let html = render_nodes(vec![Node::Custom(Custom {
+            kind: "inline".into(),
+            attrs: [
+                ("inline".to_owned(), serde_json::json!(true)),
+                ("classes".to_owned(), serde_json::json!(["red", "big"])),
+            ]
+            .into(),
+            children: vec![text("x")],
+            ..Custom::default()
+        })]);
+        assert!(
+            html.contains("<span class=\"lsd-inline red big\">x</span>"),
+            "{html}"
+        );
     }
 
     #[test]

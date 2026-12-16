@@ -316,7 +316,17 @@
     text-align: center;
 
     & figcaption { margin-top: 0.5em; font-size: 0.85em; font-style: italic; color: var(--lsd-fg-muted); }
+    & img { max-width: 100%; }
   }
+
+  /* Image and figure alignment: floated, centered, or within the line. */
+  .lsd-align-left { float: left; margin: 0 1em 1em 0; }
+  .lsd-align-right { float: right; margin: 0 0 1em 1em; }
+  img.lsd-align-center { display: block; margin-inline: auto; }
+  figure.lsd-align-center { margin-inline: auto; }
+  .lsd-align-top { vertical-align: top; }
+  .lsd-align-middle { vertical-align: middle; }
+  .lsd-align-bottom { vertical-align: bottom; }
 
   /* Admonitions: a colored edge and a tinted title with an icon; the kind
      picks the color and icon. */
