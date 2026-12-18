@@ -8,7 +8,8 @@ are plugins.
 HTML renderer. Page bodies follow the `lsd-` markup contract; themes are
 templates (minijinja) plus assets: the built-in `default` (the flagship,
 with TypeScript components and search) and `plain`, or a theme directory,
-with overrides. `crates/render-html/README.md` covers theme development
+with overrides. It is also an executable (`lsdocs-render-html`, see
+`crates/render-html/README.md`). That file covers theme development
 (`nur gen theme`, `nur test theme`); the lsdocs documentation
 (https://lsdocs.github.io, "Themes" and "HTML markup") covers using and
 writing themes.

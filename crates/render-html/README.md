@@ -6,6 +6,23 @@ Using themes is covered by "Themes" in the lsdocs documentation
 (https://lsdocs.github.io); this file is about working on the
 built-in themes.
 
+## The executable
+
+lsdocs has the plugin built in. The `lsdocs-render-html` executable is the
+same plugin on its own, for a version other than the one built into
+lsdocs: install it with `cargo binstall lsdocs-render-html`,
+`pip install lsdocs-render-html` or `npm install -g @lsdocs/render-html`,
+then use it in place of the built-in with
+
+```toml
+[[plugins]]
+name = "html"
+command = ["lsdocs-render-html", "run-plugin"]
+```
+
+It has no commands of its own. `--version` prints the plugin's version and
+protocol version.
+
 ## Layout
 
 - `src/`: the renderer, the theme loader (`theme.rs`), assets and search.
