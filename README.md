@@ -9,10 +9,10 @@ HTML renderer. Page bodies follow the `lsd-` markup contract; themes are
 templates (minijinja) plus assets: the built-in `default` (the flagship,
 with TypeScript components and search) and `plain`, or a theme directory,
 with overrides. It is also an executable (`lsdocs-render-html`, see
-`crates/render-html/README.md`). That file covers theme development
-(`nur gen theme`, `nur test theme`); the lsdocs documentation
-(https://lsdocs.github.io, "Themes" and "HTML markup") covers using and
-writing themes.
+`crates/render-html/README.md`). Theme development (`nur gen theme`,
+`nur test theme`) is in `crates/render-html/THEMES.md`; the lsdocs
+documentation (https://lsdocs.github.io, "Themes" and "HTML markup")
+covers using and writing themes.
 
 ## Collections
 
