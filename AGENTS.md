@@ -51,7 +51,7 @@ shows them. `nur ci` runs what CI runs: run it before committing. Tools:
 
 | Path | What |
 |---|---|
-| `crates/render-html` | The renderer: `src/body.rs` (the `lsd-` markup contract), `src/theme.rs` (loading, settings, overrides), `src/assets.rs` (hashed assets, import map), `src/search.rs` (the search index). |
+| `crates/render-html` | The renderer: `src/body.rs` (the `lsd-` markup contract), `src/theme.rs` (loading, settings, overrides), `src/assets.rs` (hashed assets, import map), `src/search.rs` (the search index). Its executable: `src/bin`, `pyproject.toml` for PyPI. |
 | `crates/render-html/themes/` | Built-in themes, embedded at build time (`build.rs`): `default` (templates, CSS, TypeScript in `src/` compiled to `assets/js/`) and `plain`. |
 | `crates/render-html/tests/site` | The site `tests/site.rs` renders with both themes and snapshots. |
 
