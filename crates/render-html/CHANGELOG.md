@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0](https://github.com/lsdocs/lsdocs-render-html/compare/lsdocs-render-html/v0.1.0...lsdocs-render-html/v0.2.0) - 2026-12-19
+
+### Added
+
+- the lsdocs-render-html executable ([#50](https://github.com/lsdocs/lsdocs-render-html/pull/50))
+- render cell spans, stub cells, image and figure size and alignment, sub/superscript ([#48](https://github.com/lsdocs/lsdocs-render-html/pull/48))
+- protocol 1.0-rc.6, version picker, repository link, canonical links ([#45](https://github.com/lsdocs/lsdocs-render-html/pull/45))
+- [**breaking**] new stage names ([#44](https://github.com/lsdocs/lsdocs-render-html/pull/44))
+- render ObjectTarget as an anchor and PendingReference as its text ([#34](https://github.com/lsdocs/lsdocs-render-html/pull/34))
+- *(render-html)* [**breaking**] protocol 1.0-rc.1, theme paths from the project root ([#32](https://github.com/lsdocs/lsdocs-render-html/pull/32))
+- buttons ([#29](https://github.com/lsdocs/lsdocs-render-html/pull/29))
+- report a theme directory's files as settings files ([#28](https://github.com/lsdocs/lsdocs-render-html/pull/28))
+- *(body)* show unknown doc tree nodes in a warning ([#27](https://github.com/lsdocs/lsdocs-render-html/pull/27))
+- *(body)* let block custom nodes ask for a pre ([#26](https://github.com/lsdocs/lsdocs-render-html/pull/26))
+- code block line numbers, highlighted lines and titles ([#25](https://github.com/lsdocs/lsdocs-render-html/pull/25))
+
+### Fixed
+
+- a README for the PyPI package ([#51](https://github.com/lsdocs/lsdocs-render-html/pull/51))
+- a section's label does not repeat the section's id ([#35](https://github.com/lsdocs/lsdocs-render-html/pull/35))
+
+### Other
+
+- [**breaking**] collections and typed syntax items ([#42](https://github.com/lsdocs/lsdocs-render-html/pull/42))
+- declare hooks ([#38](https://github.com/lsdocs/lsdocs-render-html/pull/38))
+- parse with lsdocs-parser-markdown's myst dialect ([#23](https://github.com/lsdocs/lsdocs-render-html/pull/23))
+
 ## [0.1.0](https://github.com/lsdocs/lsdocs-render-html/releases/tag/lsdocs-render-html/v0.1.0) - 2026-11-23
 
 ### Added
