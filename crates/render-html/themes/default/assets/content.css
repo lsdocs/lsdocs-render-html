@@ -6,10 +6,11 @@
  * none of its code is used.
  *
  * Layers: lsd-base (properties, element defaults), lsd-content (the
- * contract), lsd-theme (the theme's chrome). Unlayered rules, such as a
- * site's `extra_css`, win over all three.
+ * contract), lsd-theme (the theme's chrome), lsd-menu (its menu on narrow
+ * screens). Unlayered rules, such as a
+ * site's `extra_css`, win over all of them.
  */
-@layer lsd-base, lsd-content, lsd-theme;
+@layer lsd-base, lsd-content, lsd-theme, lsd-menu;
 
 @layer lsd-base {
   :root {

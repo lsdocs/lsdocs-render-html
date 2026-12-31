@@ -1429,6 +1429,13 @@ mod tests {
                 if !nav {
                     page.metadata.remove("nav");
                 }
+                // The contents' tiers are not counted with the pages'.
+                if source == "guide/index.md" {
+                    page.metadata.insert(
+                        "toc".into(),
+                        serde_json::json!([{"id": "a", "title": "A", "level": 2}]),
+                    );
+                }
                 let html =
                     render_default(serde_json::json!({"toc_integrate": integrate}), &page).unwrap();
                 let at = format!("{source}, {integrate}: {html}");
@@ -1851,6 +1858,14 @@ mod tests {
     fn the_drawer_switch_takes_focus_only_where_it_shows() {
         let theme = theme::load(DEFAULT_THEME, Path::new(""), None).unwrap();
         let css = String::from_utf8(theme.assets["theme.css"].clone()).unwrap();
+        // Neither do the checkboxes of the menu's tiers.
+        let (page, menu) = css.split_once("@layer lsd-menu").unwrap();
+        let hidden = page
+            .split_once("  .lsd-tier-toggle, .lsd-tier-open:not(.lsd-tier-row)")
+            .unwrap()
+            .1;
+        assert!(hidden[..hidden.find('}').unwrap()].ends_with("{ display: none; "));
+        assert!(menu.contains("    .lsd-tier-toggle {\n      display: block;"));
         let (wide, narrow) = css.split_once("@media (width < 76.25em)").unwrap();
         // Hidden (so out of the tab order) by default, ...
         let rule = &wide[wide.find(".lsd-drawer-toggle {").unwrap()..];
@@ -1858,7 +1873,7 @@ mod tests {
         assert!(rule.contains("visibility: hidden;"), "{rule}");
         // ... shown with its button below 76.25em, and hidden again
         // where the button is (no navigation, 60em to 76.25em).
-        let (middle, small) = narrow.split_once("@media (width < 60em)").unwrap();
+        let (middle, small) = narrow.split_once("  @media (width < 60em)").unwrap();
         assert!(middle.contains(".lsd-drawer-toggle { visibility: visible; }"));
         assert!(
             middle.contains("body:not(:has(.lsd-nav)) .lsd-drawer-toggle { visibility: hidden; }")

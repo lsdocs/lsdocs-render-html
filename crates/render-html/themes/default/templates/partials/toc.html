@@ -19,7 +19,7 @@
   "type alias": ["T", "alias"],
 } -%}
 {%- import "partials/tier.html" as tier -%}
-{%- set count = namespace(n=0) -%}
+{%- set toc_count = namespace(n=0) -%}
 <lsd-toc>
 <nav class="lsd-toc-sidebar" aria-label="{{ t.toc }}">
 <p class="lsd-toc-title lsd-tier-bar">{% if page.nav %}{{ tier.back("lsd-contents", toc_title) }}{% else %}<span>{{ toc_title }}</span>{% endif %}</p>
@@ -35,8 +35,8 @@
     menu, and elsewhere closed by the script unless it is being read; not
     that of the page's only entry. #}
 {%- if item.children | rejectattr("level") and not (loop.depth == 1 and loop.length == 1) %}
-{%- set count.n = count.n + 1 %}
-{%- set id = "lsd-toc-" ~ count.n %}
+{%- set toc_count.n = toc_count.n + 1 %}
+{%- set id = "lsd-toc-" ~ toc_count.n %}
 {{- tier.toggle(id, t.members_of | replace("{title}", item.title)) }}{{ tier.opener(id, "chevron") }}
 <div class="lsd-tier lsd-toc-items">
 <div class="lsd-tier-bar">{{ tier.back(id) }}<a href="#{{ item.id }}">{{ item.title }}</a></div>
