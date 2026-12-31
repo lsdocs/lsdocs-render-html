@@ -59,6 +59,9 @@
 
     --lsd-radius: 0.25rem;
     --lsd-space: 1rem;
+    /* How far what is said about an API item is indented. */
+    --lsd-api-indent: 1.5rem;
+    @media (width < 60em) { --lsd-api-indent: 0.75rem; }
   }
 
   /* Links that stay readable on either background, where the browser can
@@ -488,22 +491,76 @@
     &[data-color="black"] { --lsd-button: #000; --lsd-button-fg: #fff; }
   }
 
-  /* API items. */
-  .lsd-api-item {
-    margin: 1.5em 0;
-    padding-left: 1em;
-    border-left: 0.2rem solid var(--lsd-border);
+  /* API items: a signature is a bar across its scope, and all that is
+     said about it, members included, is indented below it. */
+  .lsd-api-item { margin: 1.5em 0; }
+  .lsd-api-signature {
+    display: flex;
+    align-items: baseline;
+    padding: 0.45em 0.8em;
+    background: var(--lsd-code-bg);
+    border-radius: var(--lsd-radius);
 
-    & > :is(h2, h3, h4, h5, h6):first-child { margin-top: 0; font-family: var(--lsd-font-code); font-size: 1em; font-weight: 700; }
-    &:target { border-left-color: var(--lsd-accent); }
+    & + & { margin-top: 0.25em; }
+    /* It wraps instead of scrolling. */
+    & > pre {
+      flex: 1;
+      min-width: 0;
+      margin: 0;
+      padding: 0;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      overflow-x: visible;
+      background: none;
+
+      /* Lines a wrap started are indented, where the browser can tell them
+         from those the code has (one for each overload, say). */
+      @supports (text-indent: 2em hanging each-line) { text-indent: 2em hanging each-line; }
+    }
+    & a:not(.lsd-anchor) {
+      color: inherit;
+      text-decoration: none;
+
+      &:is(:hover, :focus-visible) { color: var(--lsd-accent); text-decoration: underline; }
+    }
+    &:hover > .lsd-anchor { opacity: 1; }
+    /* The item a link led to. */
+    .lsd-api-item:target > & {
+      background: linear-gradient(var(--lsd-accent), var(--lsd-accent)) left / 0.2rem 100% no-repeat,
+        var(--lsd-code-bg);
+    }
   }
-  .lsd-api-kind {
-    margin-right: 0.4em;
-    font-family: var(--lsd-font-text);
-    font-style: normal;
-    font-size: 0.85em;
-    font-weight: 400;
-    color: var(--lsd-fg-muted);
+  .lsd-api-name { font-weight: 700; }
+  .lsd-api-body {
+    margin-top: 0.75em;
+    padding-left: var(--lsd-api-indent);
+
+    & > :last-child { margin-bottom: 0; }
+  }
+  /* A titled part, such as "Parameters": its title, and the rest indented. */
+  .lsd-api-field {
+    margin-bottom: 1em;
+    padding-left: var(--lsd-api-indent);
+
+    & > p:first-child { margin: 0 0 0.25em calc(-1 * var(--lsd-api-indent)); }
+    & > :last-child { margin-bottom: 0; }
+    /* Its entries: names and types as code, descriptions indented below.
+       (The lists in the other fields are as their author wrote them.) */
+    &:not([data-name="section"], [data-name="examples"], [data-name="see-also"]) > .lsd-definition-list {
+      & > dt {
+        font-family: var(--lsd-font-code);
+        font-size: 0.85em;
+        font-weight: 400;
+        color: var(--lsd-fg-muted);
+
+        & > strong { color: var(--lsd-code-fg); }
+        & code { padding: 0; font-size: inherit; background: none; }
+      }
+      & > dd { margin: 0.15em 0 0.6em var(--lsd-api-indent); }
+      /* One with a description only. */
+      & > dt:empty { display: none; }
+      & > dt:empty + dd { margin-left: 0; }
+    }
   }
 
   /* The inline table of contents (transform-toc's `inline = true`). */

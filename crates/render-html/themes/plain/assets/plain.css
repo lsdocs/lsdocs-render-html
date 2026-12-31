@@ -71,6 +71,15 @@ img { max-width: 100%; }
 .lsd-toc { background: var(--soft); border: 1px solid var(--border); border-radius: 6px; padding: 0.5rem 1rem; }
 .lsd-toc ul { margin: 0; padding-left: 1.25rem; }
 .lsd-toc p { margin: 0; }
+:root { --lsd-api-indent: 1.5rem; }
+@media (max-width: 60em) { :root { --lsd-api-indent: 0.75rem; } }
+.lsd-api-item { margin: 1.5rem 0; }
+.lsd-api-signature { display: flex; background: var(--soft); border-radius: 6px; }
+.lsd-api-signature > pre { flex: 1; min-width: 0; }
+.lsd-api-signature > .lsd-anchor { padding: 0.75rem 0.75rem 0 0; }
+.lsd-api-signature:hover > .lsd-anchor { opacity: 1; }
+.lsd-api-body, .lsd-api-field { padding-left: var(--lsd-api-indent); }
+.lsd-api-field > p:first-child { margin-left: calc(-1 * var(--lsd-api-indent)); }
 .lsd-anchor { margin-left: 0.25rem; color: var(--muted); text-decoration: none; opacity: 0; }
 h1:hover .lsd-anchor, h2:hover .lsd-anchor, h3:hover .lsd-anchor, h4:hover .lsd-anchor,
 h5:hover .lsd-anchor, h6:hover .lsd-anchor, .lsd-anchor:focus { opacity: 1; }

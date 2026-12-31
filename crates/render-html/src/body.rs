@@ -6,6 +6,8 @@
 //! HTML attribute), and `docs/content/reference/html-markup.md` lists
 //! them. Change them with care.
 
+use std::ops::Range;
+
 use lsdocs_plugin_sdk::doctree::{
     Admonition, Align, Caption, CodeBlock, Custom, Document, Heading, ImageAlign, Link, LinkTarget,
     Node,
@@ -341,13 +343,14 @@ fn code_figure(
             out.push_str("</figcaption>");
         }
     }
-    code_html(opts, code, out);
+    code_html(opts, code, &[], out);
     out.push_str("</figure></lsd-copy>\n");
 }
 
 /// The code as `<pre><code>`, highlighted if it is, with the links its
-/// block's children have.
-fn code_html(opts: &Page<'_>, code: &Node, out: &mut String) {
+/// block's children have and `names`, ranges of its text, as
+/// `lsd-api-name`.
+fn code_html(opts: &Page<'_>, code: &Node, names: &[Range<usize>], out: &mut String) {
     let Code {
         block,
         language,
@@ -363,22 +366,37 @@ fn code_html(opts: &Page<'_>, code: &Node, out: &mut String) {
         }
         (None, None) => return,
     };
-    let nodes = block.map_or(&[][..], |b| &b.children);
-    if nodes.is_empty() {
+    let Some(block) = block.filter(|b| !(b.children.is_empty() && names.is_empty())) else {
         out.push_str(&html);
         return;
+    };
+    let shown = text_of(&html);
+    let is_shown = |text: &str| text.trim_end_matches('\n') == shown.trim_end_matches('\n');
+    let mut marks = Vec::new();
+    if !block.children.is_empty() {
+        let mut text = String::new();
+        if !links_in(opts, &block.children, &mut text, &mut marks) || !is_shown(&text) {
+            out.push_str(&format!("<pre><code{class}>"));
+            children(opts, &block.children, out);
+            out.push_str("</code></pre>");
+            return;
+        }
     }
-    let mut links = Vec::new();
-    let mut text = String::new();
-    let same = links_in(opts, nodes, &mut text, &mut links)
-        && text.trim_end_matches('\n') == text_of(&html).trim_end_matches('\n');
-    if same {
-        out.push_str(&mark(&html, &links));
-    } else {
-        out.push_str(&format!("<pre><code{class}>"));
-        children(opts, nodes, out);
-        out.push_str("</code></pre>");
+    // The names count in the block's code.
+    if is_shown(&block.value) {
+        for name in names {
+            let free = |m: &Mark| m.range.end <= name.start || name.end <= m.range.start;
+            if marks.iter().all(free) {
+                marks.push(Mark {
+                    range: name.clone(),
+                    open: "<span class=\"lsd-api-name\">".into(),
+                    close: "</span>",
+                });
+            }
+        }
+        marks.sort_by_key(|m| m.range.start);
     }
+    out.push_str(&mark(&html, &marks));
 }
 
 /// A block of code: a code block, or a `custom:highlight` around one.
@@ -690,18 +708,20 @@ fn render(opts: &Page<'_>, node: &Node, out: &mut String) {
             children(opts, &n.children, out);
             out.push_str("</div>\n");
         }
-        // An API item (from the API documentation framework): a block
-        // with its kind and the scope it documents as data.
-        Node::Custom(n) if n.kind == "api-item" => {
-            let mut attrs = String::from(" class=\"lsd-api-item\"");
-            for (name, key) in [("data-kind", "item_kind"), ("data-scope", "scope")] {
-                if let Some(v) = n.attrs.get(key).and_then(serde_json::Value::as_str) {
-                    attrs.push_str(&format!(" {name}=\"{}\"", escape(v)));
-                }
-            }
-            if let Some(id) = n.attrs.get("id").and_then(serde_json::Value::as_str) {
-                attrs.push_str(&format!(" id=\"{}\"", escape(id)));
-            }
+        // An API item (from the API documentation framework) and its
+        // parts.
+        Node::Custom(n) if n.kind == "api-item" => api_item(opts, n, out),
+        Node::Custom(n) if n.kind == "api-signature" => api_signature(opts, n, None, out),
+        Node::Custom(n) if n.kind == "api-body" => {
+            out.push_str("<div class=\"lsd-api-body\">\n");
+            children(opts, &n.children, out);
+            out.push_str("</div>\n");
+        }
+        Node::Custom(n) if n.kind == "api-field" => {
+            let attrs = format!(
+                " class=\"lsd-api-field\"{}",
+                data_attr("data-name", n.attrs.get("name"))
+            );
             wrap(opts, "div", &attrs, &n.children, out, true);
         }
         // A button (the `extras` plugin's `button-link` / `button-ref`): a
@@ -810,6 +830,85 @@ fn render(opts: &Page<'_>, node: &Node, out: &mut String) {
             wrap(opts, tag, &custom_attrs(n), &n.children, out, true);
         }
     }
+}
+
+/// ` name="value"` if `value` is text, else nothing.
+fn data_attr(name: &str, value: Option<&serde_json::Value>) -> String {
+    value
+        .and_then(serde_json::Value::as_str)
+        .map(|v| format!(" {name}=\"{}\"", escape(v)))
+        .unwrap_or_default()
+}
+
+/// An API item: a block with its kind and full name as data, and the id
+/// links go to. The first of its signatures links to it. One without a
+/// marked signature (`api-signature`) is its children as they are.
+fn api_item(opts: &Page<'_>, n: &Custom, out: &mut String) {
+    let data = format!(
+        "{}{}",
+        data_attr("data-kind", n.attrs.get("item_kind")),
+        data_attr("data-scope", n.attrs.get("name"))
+    );
+    let signature = n.children.iter().enumerate().find_map(|(i, c)| match c {
+        Node::Custom(c) if c.kind == "api-signature" => Some((i, c)),
+        _ => None,
+    });
+    let own_id = n.attrs.get("id").and_then(serde_json::Value::as_str);
+    let Some((at, signature)) = signature else {
+        let id = id_attr(&own_id.map(str::to_owned));
+        let attrs = format!(" class=\"lsd-api-item\"{id}{data}");
+        wrap(opts, "div", &attrs, &n.children, out, true);
+        return;
+    };
+    let (before, after) = (&n.children[..at], &n.children[at + 1..]);
+    let (id, before) = match before.split_first() {
+        Some((Node::ObjectTarget(t), rest)) => (Some(t.id.as_str()), rest),
+        _ => (own_id, before),
+    };
+    out.push_str(&format!(
+        "<div class=\"lsd-api-item\"{}{data}>\n",
+        id_attr(&id.map(str::to_owned))
+    ));
+    children(opts, before, out);
+    api_signature(opts, signature, id, out);
+    children(opts, after, out);
+    out.push_str("</div>\n");
+}
+
+/// A signature: its code, without a code block's figure and copy button,
+/// and the link to the item `id`, if any.
+fn api_signature(opts: &Page<'_>, n: &Custom, id: Option<&str>, out: &mut String) {
+    let names: Vec<Range<usize>> = n
+        .attrs
+        .get("names")
+        .and_then(serde_json::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|range| match range.as_array()?.as_slice() {
+            [start, end] => {
+                Some(usize::try_from(start.as_u64()?).ok()?..usize::try_from(end.as_u64()?).ok()?)
+            }
+            _ => None,
+        })
+        .filter(|range| !range.is_empty())
+        .collect();
+    out.push_str("<div class=\"lsd-api-signature\">");
+    for child in &n.children {
+        if is_code(child) {
+            code_html(opts, child, &names, out);
+        } else {
+            render(opts, child, out);
+        }
+    }
+    if opts.options.heading_anchors
+        && let Some(id) = id
+    {
+        out.push_str(&format!(
+            "\n<a class=\"lsd-anchor\" href=\"#{}\" aria-label=\"Link to this item\">#</a>",
+            escape(id)
+        ));
+    }
+    out.push_str("</div>\n");
 }
 
 /// A block nobody handled, so none of it is lost: a `div` with `attrs`
@@ -1303,7 +1402,7 @@ mod tests {
                 kind: "api-item".into(),
                 attrs: [
                     ("item_kind".to_owned(), serde_json::json!("function")),
-                    ("scope".to_owned(), serde_json::json!("pkg.f")),
+                    ("name".to_owned(), serde_json::json!("pkg.f")),
                 ]
                 .into(),
                 ..Custom::default()
@@ -1768,6 +1867,190 @@ mod tests {
         }
     }
 
+    fn custom(kind: &str, attrs: serde_json::Value, children: Vec<Node>) -> Node {
+        Node::Custom(Custom {
+            kind: kind.into(),
+            attrs: serde_json::from_value(attrs).unwrap(),
+            children,
+            ..Custom::default()
+        })
+    }
+
+    fn paragraph(value: &str) -> Node {
+        Node::Paragraph(Paragraph {
+            children: vec![text(value)],
+            ..Paragraph::default()
+        })
+    }
+
+    fn target(id: &str) -> Node {
+        Node::ObjectTarget(lsdocs_plugin_sdk::doctree::ObjectTarget {
+            id: id.into(),
+            ..Default::default()
+        })
+    }
+
+    #[test]
+    fn an_api_item() {
+        let [_, class] = cpp(
+            "struct Point : Base<T>",
+            "<span class=\"hl-a\">struct</span> <span class=\"hl-b\">Point</span> : Base&lt;T&gt;",
+            vec![
+                text("struct Point : "),
+                link("#geo.Base", "Base"),
+                text("<T>"),
+            ],
+        );
+        let [method, _] = cpp("bool operator<(int n)", "", Vec::new());
+        let method = custom(
+            "api-item",
+            serde_json::json!({"item_kind": "method", "name": "geo::Point::operator<"}),
+            vec![
+                target("geo.Point.lt"),
+                custom(
+                    "api-signature",
+                    serde_json::json!({"names": [[5, 14]]}),
+                    vec![method],
+                ),
+            ],
+        );
+        let item = custom(
+            "api-item",
+            serde_json::json!({
+                "item_kind": "struct", "scope": ["geo", "Point"], "domain": "cpp",
+                "name": "geo::Point",
+            }),
+            vec![
+                target("geo.Point"),
+                custom(
+                    "api-signature",
+                    serde_json::json!({"names": [[7, 12]]}),
+                    vec![class],
+                ),
+                custom(
+                    "api-body",
+                    serde_json::json!({}),
+                    vec![
+                        paragraph("A point."),
+                        custom(
+                            "api-field",
+                            serde_json::json!({"name": "type-parameters"}),
+                            vec![paragraph("Type parameters"), paragraph("T")],
+                        ),
+                        method,
+                    ],
+                ),
+            ],
+        );
+        assert_eq!(
+            render_nodes(vec![item]),
+            "<div class=\"lsd-api-item\" id=\"geo.Point\" data-kind=\"struct\" data-scope=\"geo::Point\">\n\
+             <div class=\"lsd-api-signature\"><pre class=\"highlight\"><code class=\"language-cpp\">\
+             <span class=\"hl-a\">struct</span> \
+             <span class=\"hl-b\"><span class=\"lsd-api-name\">Point</span></span> : \
+             <a href=\"#geo.Base\">Base</a>&lt;T&gt;</code></pre>\n\
+             <a class=\"lsd-anchor\" href=\"#geo.Point\" aria-label=\"Link to this item\">#</a></div>\n\
+             <div class=\"lsd-api-body\">\n\
+             <p>A point.</p>\n\
+             <div class=\"lsd-api-field\" data-name=\"type-parameters\">\
+             <p>Type parameters</p>\n<p>T</p>\n</div>\n\
+             <div class=\"lsd-api-item\" id=\"geo.Point.lt\" data-kind=\"method\" data-scope=\"geo::Point::operator&lt;\">\n\
+             <div class=\"lsd-api-signature\"><pre><code class=\"language-cpp\">bool \
+             <span class=\"lsd-api-name\">operator&lt;</span>(int n)</code></pre>\n\
+             <a class=\"lsd-anchor\" href=\"#geo.Point.lt\" aria-label=\"Link to this item\">#</a></div>\n\
+             </div>\n\
+             </div>\n\
+             </div>\n"
+        );
+    }
+
+    fn signature(value: &str) -> Node {
+        let [code, _] = cpp(value, "", Vec::new());
+        custom("api-signature", serde_json::json!({}), vec![code])
+    }
+
+    #[test]
+    fn an_item_with_two_signatures() {
+        let body = |t: &str| custom("api-body", serde_json::json!({}), vec![paragraph(t)]);
+        let html = render_nodes(vec![custom(
+            "api-item",
+            serde_json::json!({}),
+            vec![
+                target("f"),
+                signature("f(int)"),
+                body("One."),
+                signature("f(char)"),
+                body("Two."),
+            ],
+        )]);
+        assert_eq!(html.matches("lsd-anchor").count(), 1, "{html}");
+        let first = html.find("f(int)").unwrap();
+        let anchor = html.find("lsd-anchor").unwrap();
+        assert!(
+            first < anchor && anchor < html.find("One.").unwrap(),
+            "{html}"
+        );
+        assert!(
+            html.contains("f(char)</code></pre></div>\n<div class=\"lsd-api-body\">\n<p>Two."),
+            "{html}"
+        );
+    }
+
+    #[test]
+    fn an_item_without_a_target() {
+        let item = custom(
+            "api-item",
+            serde_json::json!({"name": "f"}),
+            vec![signature("f()")],
+        );
+        assert_eq!(
+            render_nodes(vec![item]),
+            "<div class=\"lsd-api-item\" data-scope=\"f\">\n<div class=\"lsd-api-signature\">\
+             <pre><code class=\"language-cpp\">f()</code></pre></div>\n</div>\n"
+        );
+    }
+
+    /// Another plugin's: a `code_block` is a figure as any other.
+    #[test]
+    fn an_item_whose_signature_is_not_marked() {
+        let [code, _] = cpp("f()", "", Vec::new());
+        let item = custom(
+            "api-item",
+            serde_json::json!({"item_kind": "function", "name": "f"}),
+            vec![target("f"), code, paragraph("Text.")],
+        );
+        assert_eq!(
+            render_nodes(vec![item]),
+            "<div class=\"lsd-api-item\" data-kind=\"function\" data-scope=\"f\">\
+             <span id=\"f\"></span><lsd-copy><figure class=\"lsd-code\" data-language=\"cpp\">\
+             <pre><code class=\"language-cpp\">f()</code></pre></figure></lsd-copy>\n\
+             <p>Text.</p>\n</div>\n"
+        );
+    }
+
+    /// Names that are no ranges, or are in a link, are left out.
+    #[test]
+    fn names_that_cannot_be_marked() {
+        let names = [
+            serde_json::json!("f"),
+            serde_json::json!([3, [1], [2, 1], [-1, 1], ["a", 2], [90, 99]]),
+            serde_json::json!([[2, 3]]),
+        ];
+        for names in names {
+            let [code, _] = cpp("f(U)", "", vec![text("f("), link("#U", "U"), text(")")]);
+            let html = render_nodes(vec![custom(
+                "api-signature",
+                serde_json::json!({"names": names}),
+                vec![code],
+            )]);
+            assert_eq!(
+                html,
+                "<div class=\"lsd-api-signature\"><pre><code class=\"language-cpp\">\
+                 f(<a href=\"#U\">U</a>)</code></pre></div>\n"
+            );
+        }
+    }
+
     #[test]
     fn heading_anchors_can_be_turned_off() {
         let options = Options::from_value(&serde_json::json!({"heading_anchors": false}));
@@ -1775,6 +2058,14 @@ mod tests {
             body(&doc("a.md"), &options).lines().next(),
             Some("<h1 id=\"t\">Tom &amp; Jerry</h1>")
         );
+        let mut item = Document::new("a.md");
+        item.children = vec![custom(
+            "api-item",
+            serde_json::json!({}),
+            vec![target("f"), signature("f()")],
+        )];
+        assert!(body(&item, &Options::default()).contains("lsd-anchor"));
+        assert!(!body(&item, &options).contains("lsd-anchor"));
     }
 
     #[test]

@@ -25,7 +25,7 @@
 //! | `theme` | `"default"` | A built-in theme's name, else a theme directory, relative to the project directory. |
 //! | `theme_settings` | none | Settings for the theme, each declared (with its default) in the theme's `theme.toml`. |
 //! | `overrides` | none | A directory (relative to the project directory) whose `templates/` and `assets/` are layered on the theme's, file by file. |
-//! | `heading_anchors` | `true` | Add a `#` link to each heading with an id. |
+//! | `heading_anchors` | `true` | Add a `#` link to each heading, and each API item's signature, with an id. |
 //! | `sitemap` | `true` | Write `sitemap.xml`. Without an absolute `base_url`, `true` given explicitly is a warning. |
 //!
 //! A theme is a directory of `theme.toml` (its `[settings]`, with their
@@ -404,7 +404,7 @@ impl Renderer for Html {
 /// Rendering options, from the plugin's settings.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Options {
-    /// Add a `#` link to each heading that has an id.
+    /// Add a `#` link to each heading, and each API item, that has an id.
     pub heading_anchors: bool,
 }
 
