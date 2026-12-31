@@ -20,6 +20,10 @@ expression: html
 <ul>
 <li><a href="guide/setup.html">Setup</a></li>
 </ul></li>
+<li><a href="api.html" aria-current="page">API</a>
+<ul>
+<li><a href="more.html">More</a></li>
+</ul></li>
 </ul>
 </nav>
 <main>

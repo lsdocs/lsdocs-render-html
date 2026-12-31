@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { gradient, numbers, parseLines, runs } from "../assets/js/lines.js";
+import { closesMenu } from "../assets/js/menu.js";
 import { nextScheme } from "../assets/js/palette.js";
 import { linkedTabs } from "../assets/js/tabs.js";
 import { currentEntry, currentSection, hashId, openBranches, scrollToShow } from "../assets/js/toc.js";
@@ -130,4 +131,15 @@ test("emphasized_lines_paint_one_band_per_run", () => {
 test("line_numbers_count_from_the_start", () => {
   assert.equal(numbers(3, 5), "5\n6\n7");
   assert.equal(numbers(1, 1), "1");
+});
+
+test("links_in_the_page_close_the_menu", () => {
+  const page = "https://example.com/guide/a.html?q=1#top";
+  assert.equal(closesMenu("https://example.com/guide/a.html?q=1#b", page), true);
+  assert.equal(closesMenu("https://example.com/guide/a.html?q=1#", page), true);
+  // The same page without a hash loads again, as others load.
+  assert.equal(closesMenu("https://example.com/guide/a.html?q=1", page), false);
+  assert.equal(closesMenu("https://example.com/guide/a.html#b", page), false);
+  assert.equal(closesMenu("https://example.com/guide/b.html#b", page), false);
+  assert.equal(closesMenu("https://example.com/guide/b.html", page), false);
 });

@@ -3,7 +3,7 @@
 // IntersectionObserver tells when a section's top crosses the fold (the
 // top of the page below the header: the page's `scroll-padding-top`).
 //
-// Of the lists with API items in them (`ul.lsd-toc-items`), only those of
+// Of the lists with API items in them (`.lsd-toc-items`), only those of
 // the entry being read and of the entries above it are shown: they have
 // `data-open`, and `data-follow` on the element hides the others.
 
@@ -99,11 +99,20 @@ function topOf(element: HTMLElement): number | null {
   return element.getClientRects().length ? element.getBoundingClientRect().top : null;
 }
 
-/** Scrolls the sidebar around `link`, if it scrolls, to show it. */
+/** What scrolls around `link`: the contents' column, the navigation they
+ * are in, or a list of the menu. */
+function scroller(link: HTMLElement): HTMLElement | null {
+  const outer = link.closest(".lsd-nav") ?? link.closest(".lsd-toc-sidebar");
+  for (let at = link.parentElement; at && outer?.contains(at); at = at.parentElement) {
+    if (/^(auto|scroll)$/.test(getComputedStyle(at).overflowY)) return at;
+  }
+  return null;
+}
+
+/** Scrolls what is around `link`, if it scrolls, to show it. */
 function show(link: HTMLElement): void {
-  const sidebar = link.closest<HTMLElement>(".lsd-toc-sidebar");
-  // In the drawer, the drawer scrolls.
-  if (!sidebar || !/^(auto|scroll)$/.test(getComputedStyle(sidebar).overflowY)) return;
+  const sidebar = scroller(link);
+  if (!sidebar) return;
   const entry = link.getBoundingClientRect();
   // With some of what is around it.
   const top = entry.top - sidebar.getBoundingClientRect().top + sidebar.scrollTop - entry.height;

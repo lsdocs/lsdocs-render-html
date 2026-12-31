@@ -53,8 +53,13 @@ fn pages() -> Vec<Document> {
         json!({
             "items": [
                 {"title": "Test site", "url": rel("index.md"), "source": "index.md", "current": current == "index.md"},
-                {"title": "Guide", "open": true, "children": [
+                // A group: no page of its own.
+                {"title": "Guide", "open": current == "guide/setup.md", "children": [
                     {"title": "Setup", "url": rel("guide/setup.md"), "source": "guide/setup.md", "current": current == "guide/setup.md"},
+                ]},
+                // A landing page.
+                {"title": "API", "url": rel("api.md"), "source": "api.md", "current": current == "api.md", "open": current == "api.md", "children": [
+                    {"title": "More", "url": rel("more.md"), "source": "more.md"},
                 ]},
             ],
             "prev": link(prev),
