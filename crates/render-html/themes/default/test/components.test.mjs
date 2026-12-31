@@ -7,7 +7,7 @@ import test from "node:test";
 import { gradient, numbers, parseLines, runs } from "../assets/js/lines.js";
 import { nextScheme } from "../assets/js/palette.js";
 import { linkedTabs } from "../assets/js/tabs.js";
-import { currentSection } from "../assets/js/toc.js";
+import { currentEntry, currentSection, openBranches, scrollToShow } from "../assets/js/toc.js";
 import { consent, dismissed, query, scheme } from "../assets/js/state.js";
 
 test("next_scheme_cycles", () => {
@@ -40,6 +40,39 @@ test("current_section_is_the_last_one_above_the_fold", () => {
   assert.equal(currentSection(sections, 0), "b");
   assert.equal(currentSection(sections.slice(2), 10), null);
   assert.equal(currentSection([], 10), null);
+});
+
+test("a_followed_link_wins_until_the_reader_scrolls", () => {
+  const sections = [
+    { id: "a", top: -400 },
+    { id: "b", top: 200 },
+    { id: "c", top: 300 },
+  ];
+  assert.equal(currentEntry(sections, 64, false, null), "a");
+  assert.equal(currentEntry(sections, 64, true, null), "c");
+  assert.equal(currentEntry(sections, 64, true, "b"), "b");
+  assert.equal(currentEntry(sections, 64, false, "b"), "b");
+  // A link to something that is not in the list.
+  assert.equal(currentEntry(sections, 64, true, "x"), "c");
+  assert.equal(currentEntry(sections, 64, false, "x"), "a");
+  assert.equal(currentEntry([], 64, true, null), null);
+});
+
+test("only_the_branch_being_read_is_open", () => {
+  const parents = new Map([["m", null], ["c", "m"], ["f", "c"], ["d", "m"]]);
+  assert.deepEqual(openBranches(parents, "f"), new Set(["f", "c", "m"]));
+  assert.deepEqual(openBranches(parents, "m"), new Set(["m"]));
+  assert.deepEqual(openBranches(parents, null), new Set());
+});
+
+test("the_entry_is_kept_in_view", () => {
+  // The sidebar shows 200 to 300 of its list.
+  assert.equal(scrollToShow(200, 220, 100, 200), 200);
+  assert.equal(scrollToShow(280, 300, 100, 200), 200);
+  assert.equal(scrollToShow(150, 170, 100, 200), 150);
+  assert.equal(scrollToShow(400, 420, 100, 200), 320);
+  // One that does not fit shows its start.
+  assert.equal(scrollToShow(400, 550, 100, 200), 400);
 });
 
 test("state_works_without_storage_or_a_page", () => {
