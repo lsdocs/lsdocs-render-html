@@ -63,10 +63,11 @@ const SCROLL_KEYS = new Set([
 export function hashId(hash) {
     const id = hash.slice(1);
     try {
-        return decodeURIComponent(id) || null;
+        // A percent sign may be the id's own (C++'s `operator%`), which browsers
+        // leave as it is.
+        return decodeURIComponent(id.replace(/%(?![0-9a-f]{2})/gi, "%25")) || null;
     }
     catch {
-        // A percent sign of the id's own (C++'s `operator%`).
         return id;
     }
 }

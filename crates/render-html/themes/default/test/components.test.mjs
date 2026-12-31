@@ -75,6 +75,9 @@ test("a_hash_names_an_id", () => {
   assert.equal(hashId("#gr%C3%B6%C3%9Fe"), "gr\u00f6\u00dfe");
   // An id with a percent sign of its own.
   assert.equal(hashId("#cpp.A.operator%"), "cpp.A.operator%");
+  assert.equal(hashId("#cpp.A%3Cbool%3E.operator%="), "cpp.A<bool>.operator%=");
+  // What is no UTF-8 stays as it is.
+  assert.equal(hashId("#a%ff"), "a%ff");
   assert.equal(hashId("#"), null);
   assert.equal(hashId(""), null);
 });
