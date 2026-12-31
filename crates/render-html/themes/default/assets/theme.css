@@ -350,8 +350,9 @@
     }
   }
   /* A list with API items in it is shown while it, or what is in it, is
-     being read. The script says so, so without it every list is shown. */
-  lsd-toc[data-follow] .lsd-toc-items:not([data-open]) { display: none; }
+     being read, or has the focus. The script says so, so without it every
+     list is shown. */
+  lsd-toc[data-follow] .lsd-toc-items:not([data-open], :focus-within) { display: none; }
   .lsd-toc-title {
     margin: 0 0 0.25rem;
     font-size: 0.75rem;

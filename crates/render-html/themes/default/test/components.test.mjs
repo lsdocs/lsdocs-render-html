@@ -7,7 +7,7 @@ import test from "node:test";
 import { gradient, numbers, parseLines, runs } from "../assets/js/lines.js";
 import { nextScheme } from "../assets/js/palette.js";
 import { linkedTabs } from "../assets/js/tabs.js";
-import { currentEntry, currentSection, openBranches, scrollToShow } from "../assets/js/toc.js";
+import { currentEntry, currentSection, hashId, openBranches, scrollToShow } from "../assets/js/toc.js";
 import { consent, dismissed, query, scheme } from "../assets/js/state.js";
 
 test("next_scheme_cycles", () => {
@@ -42,7 +42,7 @@ test("current_section_is_the_last_one_above_the_fold", () => {
   assert.equal(currentSection([], 10), null);
 });
 
-test("a_followed_link_wins_until_the_reader_scrolls", () => {
+test("a_followed_link_wins", () => {
   const sections = [
     { id: "a", top: -400 },
     { id: "b", top: 200 },
@@ -56,6 +56,27 @@ test("a_followed_link_wins_until_the_reader_scrolls", () => {
   assert.equal(currentEntry(sections, 64, true, "x"), "c");
   assert.equal(currentEntry(sections, 64, false, "x"), "a");
   assert.equal(currentEntry([], 64, true, null), null);
+});
+
+test("what_a_closed_tab_holds_is_not_being_read", () => {
+  const sections = [
+    { id: "a", top: -100 },
+    { id: "hidden", top: null },
+    { id: "b", top: 500 },
+    { id: "last", top: null },
+  ];
+  assert.equal(currentEntry(sections, 64, false, null), "a");
+  assert.equal(currentEntry(sections, 64, true, null), "b");
+  assert.equal(currentEntry(sections, 64, false, "hidden"), "a");
+});
+
+test("a_hash_names_an_id", () => {
+  assert.equal(hashId("#py.f"), "py.f");
+  assert.equal(hashId("#gr%C3%B6%C3%9Fe"), "gr\u00f6\u00dfe");
+  // An id with a percent sign of its own.
+  assert.equal(hashId("#cpp.A.operator%"), "cpp.A.operator%");
+  assert.equal(hashId("#"), null);
+  assert.equal(hashId(""), null);
 });
 
 test("only_the_branch_being_read_is_open", () => {

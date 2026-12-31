@@ -7,10 +7,13 @@
 // the entry being read and of the entries above it are shown: they have
 // `data-open`, and `data-follow` on the element hides the others.
 
-/** A section, and where its top is in the viewport (pixels). */
+/**
+ * A section, and where its top is in the viewport (pixels); `null` if it is
+ * not shown, as in a tab that is closed.
+ */
 export interface SectionTop {
   id: string;
-  top: number;
+  top: number | null;
 }
 
 /**
@@ -20,6 +23,7 @@ export interface SectionTop {
 export function currentSection(sections: readonly SectionTop[], fold: number): string | null {
   let current: string | null = null;
   for (const section of sections) {
+    if (section.top === null) continue;
     if (section.top > fold) break;
     current = section.id;
   }
@@ -27,9 +31,9 @@ export function currentSection(sections: readonly SectionTop[], fold: number): s
 }
 
 /**
- * The entry to mark: the one whose link was `followed`, if it is one of
- * the sections; at the end of the page the last one, as the last sections
- * may never reach the fold; else the section being read.
+ * The entry to mark, of the sections that are shown: the one whose link was
+ * `followed`, if it is one of them; at the end of the page the last one, as
+ * the last sections may never reach the fold; else the section being read.
  */
 export function currentEntry(
   sections: readonly SectionTop[],
@@ -37,8 +41,9 @@ export function currentEntry(
   atEnd: boolean,
   followed: string | null,
 ): string | null {
-  if (followed !== null && sections.some(({ id }) => id === followed)) return followed;
-  return atEnd ? (sections.at(-1)?.id ?? null) : currentSection(sections, fold);
+  const shown = sections.filter(({ top }) => top !== null);
+  if (followed !== null && shown.some(({ id }) => id === followed)) return followed;
+  return atEnd ? (shown.at(-1)?.id ?? null) : currentSection(shown, fold);
 }
 
 /** `current` and every entry above it, by each entry's parent. */
@@ -78,12 +83,19 @@ const SCROLL_KEYS = new Set([
 ]);
 
 /** The id a link's or the page's `hash` names; `null` if it names none. */
-function hashId(hash: string): string | null {
+export function hashId(hash: string): string | null {
+  const id = hash.slice(1);
   try {
-    return decodeURIComponent(hash.slice(1)) || null;
+    return decodeURIComponent(id) || null;
   } catch {
-    return null;
+    // A percent sign of the id's own (C++'s `operator%`).
+    return id;
   }
+}
+
+/** Where the top of `element` is; `null` if it is not shown. */
+function topOf(element: HTMLElement): number | null {
+  return element.getClientRects().length ? element.getBoundingClientRect().top : null;
 }
 
 /** Scrolls the sidebar around `link`, if it scrolls, to show it. */
@@ -146,7 +158,7 @@ export function define(): void {
         const update = (): void => {
           const end = scrollY > 0 && innerHeight + scrollY >= document.documentElement.scrollHeight - 1;
           const id = currentEntry(
-            targets.map(({ id, element }) => ({ id, top: element.getBoundingClientRect().top })),
+            targets.map(({ id, element }) => ({ id, top: topOf(element) })),
             fold(),
             end,
             followed,

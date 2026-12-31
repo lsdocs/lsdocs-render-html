@@ -13,6 +13,8 @@
 export function currentSection(sections, fold) {
     let current = null;
     for (const section of sections) {
+        if (section.top === null)
+            continue;
         if (section.top > fold)
             break;
         current = section.id;
@@ -20,14 +22,15 @@ export function currentSection(sections, fold) {
     return current;
 }
 /**
- * The entry to mark: the one whose link was `followed`, if it is one of
- * the sections; at the end of the page the last one, as the last sections
- * may never reach the fold; else the section being read.
+ * The entry to mark, of the sections that are shown: the one whose link was
+ * `followed`, if it is one of them; at the end of the page the last one, as
+ * the last sections may never reach the fold; else the section being read.
  */
 export function currentEntry(sections, fold, atEnd, followed) {
-    if (followed !== null && sections.some(({ id }) => id === followed))
+    const shown = sections.filter(({ top }) => top !== null);
+    if (followed !== null && shown.some(({ id }) => id === followed))
         return followed;
-    return atEnd ? (sections.at(-1)?.id ?? null) : currentSection(sections, fold);
+    return atEnd ? (shown.at(-1)?.id ?? null) : currentSection(shown, fold);
 }
 /** `current` and every entry above it, by each entry's parent. */
 export function openBranches(parents, current) {
@@ -57,13 +60,19 @@ const SCROLL_KEYS = new Set([
     " ",
 ]);
 /** The id a link's or the page's `hash` names; `null` if it names none. */
-function hashId(hash) {
+export function hashId(hash) {
+    const id = hash.slice(1);
     try {
-        return decodeURIComponent(hash.slice(1)) || null;
+        return decodeURIComponent(id) || null;
     }
     catch {
-        return null;
+        // A percent sign of the id's own (C++'s `operator%`).
+        return id;
     }
+}
+/** Where the top of `element` is; `null` if it is not shown. */
+function topOf(element) {
+    return element.getClientRects().length ? element.getBoundingClientRect().top : null;
 }
 /** Scrolls the sidebar around `link`, if it scrolls, to show it. */
 function show(link) {
@@ -123,7 +132,7 @@ export function define() {
             let followed = hashId(location.hash);
             const update = () => {
                 const end = scrollY > 0 && innerHeight + scrollY >= document.documentElement.scrollHeight - 1;
-                const id = currentEntry(targets.map(({ id, element }) => ({ id, top: element.getBoundingClientRect().top })), fold(), end, followed);
+                const id = currentEntry(targets.map(({ id, element }) => ({ id, top: topOf(element) })), fold(), end, followed);
                 const link = id === null ? null : (links.get(id) ?? null);
                 if (link === active)
                     return;

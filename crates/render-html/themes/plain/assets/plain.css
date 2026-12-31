@@ -75,6 +75,8 @@ img { max-width: 100%; }
 @media (max-width: 60em) { :root { --lsd-api-indent: 0.75rem; } }
 .lsd-api-item { margin: 1.5rem 0; }
 .lsd-api-signature { display: flex; background: var(--soft); border-radius: 6px; }
+/* An overload, below what is said about the one before it. */
+.lsd-api-body + .lsd-api-signature { margin-top: 1rem; }
 .lsd-api-signature > pre { flex: 1; min-width: 0; }
 .lsd-api-signature > .lsd-anchor { padding: 0.75rem 0.75rem 0 0; }
 .lsd-api-signature:hover > .lsd-anchor { opacity: 1; }

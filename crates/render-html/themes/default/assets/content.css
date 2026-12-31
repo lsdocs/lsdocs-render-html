@@ -502,6 +502,7 @@
     border-radius: var(--lsd-radius);
 
     & + & { margin-top: 0.25em; }
+    .lsd-api-body + & { margin-top: 1em; }
     /* It wraps instead of scrolling. */
     & > pre {
       flex: 1;
@@ -523,6 +524,8 @@
 
       &:is(:hover, :focus-visible) { color: var(--lsd-accent); text-decoration: underline; }
     }
+    /* No taller than the code, so every bar is as high with one as without. */
+    & > .lsd-anchor { line-height: 1; }
     &:hover > .lsd-anchor { opacity: 1; }
     /* The item a link led to. */
     .lsd-api-item:target > & {
