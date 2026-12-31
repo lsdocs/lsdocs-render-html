@@ -4,6 +4,7 @@
     the current page, and with `toc_integrate` they are here too. -#}
 {%- import "partials/tier.html" as tier -%}
 {%- set count = namespace(n=0) -%}
+{%- if integrated %}{% set drawn.toc = true %}{% endif -%}
 <nav class="lsd-nav" aria-label="{{ t.site }}">
 <p class="lsd-nav-title lsd-tier-bar">{{ site.title or t.home }}</p>
 <ul>

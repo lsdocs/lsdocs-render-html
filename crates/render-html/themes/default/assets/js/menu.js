@@ -36,14 +36,17 @@ export function define() {
         if (event.persisted)
             drawer.checked = false;
     });
-    // <lsd-toc> marks the lists that hold what is being read.
+    // Of the contents, show the list with the entry being read: <lsd-toc>
+    // marks that entry, and the lists of the entries above it and its own.
     drawer.addEventListener("change", () => {
         if (!drawer.checked)
             return;
         for (const tier of menu.querySelectorAll(".lsd-toc-items")) {
-            const toggle = tier.parentElement?.querySelector(":scope > .lsd-tier-toggle");
+            const entry = tier.parentElement;
+            const toggle = entry?.querySelector(":scope > .lsd-tier-toggle");
+            const read = entry?.querySelector(":scope > .lsd-active");
             if (toggle)
-                toggle.checked = tier.hasAttribute("data-open");
+                toggle.checked = tier.hasAttribute("data-open") && !read;
         }
     });
 }

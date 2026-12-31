@@ -324,7 +324,7 @@
   .lsd-tier-toggle, .lsd-tier-open:not(.lsd-tier-row), .lsd-tier > .lsd-tier-bar,
   .lsd-tier-row > .lsd-icon, .lsd-tier-back > .lsd-icon, .lsd-nav-page > .lsd-tier-row { display: none; }
   .lsd-tier-row, .lsd-tier-back { display: block; pointer-events: none; }
-  .lsd-layout:not(.lsd-toc-integrated) .lsd-nav-page { display: none; }
+  .lsd-layout:not(:has(.lsd-nav lsd-toc)) .lsd-nav-page { display: none; }
 
   /* Table of contents. */
   .lsd-toc-sidebar {
@@ -366,7 +366,7 @@
      what is in it, is being read, or has the focus. The script says so, so
      without it every list is shown. */
   @media (width >= 60em) {
-    .lsd-layout:not(.lsd-toc-integrated) lsd-toc[data-follow] .lsd-toc-items:not([data-open], :focus-within) { display: none; }
+    .lsd-layout:not(:has(.lsd-nav lsd-toc)) lsd-toc[data-follow] .lsd-toc-items:not([data-open], :focus-within) { display: none; }
   }
   @media (width >= 76.25em) {
     lsd-toc[data-follow] .lsd-toc-items:not([data-open], :focus-within) { display: none; }
@@ -385,7 +385,7 @@
   }
   /* In the navigation, the contents are below the page's entry, or, if it
      has none, before the others. */
-  .lsd-toc-integrated {
+  .lsd-layout:has(.lsd-nav lsd-toc) {
     grid-template-columns: var(--lsd-sidebar) minmax(0, 1fr);
     grid-template-areas: "nav main";
 
@@ -487,12 +487,12 @@
 
   /* Below 76.25em the navigation is in the menu, and below 60em the
      contents too (the layer lsd-menu, below). */
-  @media (width < 76.25em) {
+  @media screen and (width < 76.25em) {
     .lsd-layout {
       grid-template-columns: minmax(0, 1fr) var(--lsd-sidebar);
       grid-template-areas: "main toc";
     }
-    .lsd-toc-integrated {
+    .lsd-layout:has(.lsd-nav lsd-toc) {
       grid-template-columns: minmax(0, 1fr);
       grid-template-areas: "main";
     }
@@ -500,6 +500,23 @@
     .lsd-drawer-toggle { visibility: visible; }
     body:not(:has(.lsd-nav)) .lsd-drawer-button { display: none; }
     body:not(:has(.lsd-nav)) .lsd-drawer-toggle { visibility: hidden; }
+    .lsd-drawer-toggle:checked ~ .lsd-layout:has(.lsd-nav) .lsd-overlay {
+      display: block;
+      position: fixed;
+      inset: 0;
+      z-index: 25;
+      background: rgb(0 0 0 / 0.5);
+      cursor: pointer;
+    }
+    body:has(.lsd-nav):has(.lsd-drawer-toggle:checked) { overflow: hidden; }
+  }
+  @media screen and (width < 60em) {
+    .lsd-layout {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-areas: "main";
+    }
+    body:not(:has(.lsd-nav)) .lsd-drawer-button { display: grid; }
+    body:not(:has(.lsd-nav)) .lsd-drawer-toggle { visibility: visible; }
     .lsd-drawer-toggle:checked ~ .lsd-layout .lsd-overlay {
       display: block;
       position: fixed;
@@ -509,14 +526,6 @@
       cursor: pointer;
     }
     body:has(.lsd-drawer-toggle:checked) { overflow: hidden; }
-  }
-  @media (width < 60em) {
-    .lsd-layout {
-      grid-template-columns: minmax(0, 1fr);
-      grid-template-areas: "main";
-    }
-    body:not(:has(.lsd-nav)) .lsd-drawer-button { display: grid; }
-    body:not(:has(.lsd-nav)) .lsd-drawer-toggle { visibility: visible; }
     .lsd-main { padding-top: 1rem; }
     .lsd-article h1 { font-size: 1.75em; }
   }
@@ -539,7 +548,9 @@
  *
  * What is not shown is hidden (`visibility`), so that nothing in it takes
  * the focus. Two properties say what of the menu may show: the lists of
- * pages, or the page's contents.
+ * pages, or the page's contents. Two more say after how long each takes
+ * effect: what is to be hidden once it has slid away, what is to be shown
+ * at once, or a checkbox in it would lose the focus.
  *
  * A tier fills the nearest one above it. The lists and rows in between are
  * not positioned: they would cut it off.
@@ -549,12 +560,23 @@
     .lsd-drawer {
       --lsd-menu-pages: hidden;
       --lsd-menu-contents: hidden;
+      --lsd-menu-pages-after: 250ms;
+      --lsd-menu-contents-after: 250ms;
 
-      .lsd-drawer-toggle:checked ~ .lsd-layout & { --lsd-menu-pages: visible; }
+      .lsd-drawer-toggle:checked ~ .lsd-layout & {
+        --lsd-menu-pages: visible;
+        --lsd-menu-pages-after: 0s;
+      }
       .lsd-drawer-toggle:checked ~ .lsd-layout &:has(#lsd-contents:checked) {
         --lsd-menu-pages: hidden;
+        --lsd-menu-pages-after: 250ms;
         --lsd-menu-contents: visible;
+        --lsd-menu-contents-after: 0s;
       }
+    }
+    /* A page whose theme draws no contents has no button for them. */
+    .lsd-drawer:not(:has(.lsd-toc-sidebar)) :is(#lsd-contents, .lsd-tier-open[for="lsd-contents"], .lsd-nav-page) {
+      display: none;
     }
 
     /* The panel. */
@@ -594,15 +616,24 @@
       border: 0;
       transform: translateX(100%);
       visibility: hidden;
-      transition: transform 250ms, visibility 250ms;
+      transition: transform 250ms, visibility 0s 250ms;
     }
     .lsd-tier-toggle:checked ~ .lsd-tier,
     .lsd-drawer:has(#lsd-contents:checked) .lsd-toc-sidebar { transform: none; }
-    .lsd-nav > :is(ul, .lsd-tier-bar), .lsd-tier-toggle:checked ~ .lsd-tier { visibility: var(--lsd-menu-pages); }
-    .lsd-toc-sidebar, .lsd-tier-toggle:checked ~ .lsd-toc-items { visibility: var(--lsd-menu-contents); }
+    .lsd-nav > :is(ul, .lsd-tier-bar), .lsd-tier-toggle:checked ~ .lsd-tier {
+      visibility: var(--lsd-menu-pages);
+      transition: transform 250ms, visibility 0s var(--lsd-menu-pages-after);
+    }
+    .lsd-toc-sidebar, .lsd-tier-toggle:checked ~ .lsd-toc-items {
+      visibility: var(--lsd-menu-contents);
+      transition: transform 250ms, visibility 0s var(--lsd-menu-contents-after);
+    }
     /* One with an open one in it is covered. */
     :is(.lsd-nav, .lsd-nav-section > .lsd-tier):has(> ul > .lsd-nav-section > .lsd-tier-toggle:checked) > :is(ul, .lsd-tier-bar),
-    :is(.lsd-toc-sidebar, .lsd-toc-items):has(.lsd-tier-toggle:checked) > :is(ul, .lsd-tier-bar) { visibility: hidden; }
+    :is(.lsd-toc-sidebar, .lsd-toc-items):has(.lsd-tier-toggle:checked) > :is(ul, .lsd-tier-bar) {
+      visibility: hidden;
+      transition: visibility 0s 250ms;
+    }
     /* The checkbox of the tier that is shown, which is in the one above,
        goes back. */
     .lsd-nav-section > .lsd-tier-toggle:checked:not(:has(~ .lsd-tier > ul > .lsd-nav-section > .lsd-tier-toggle:checked)) {
@@ -622,7 +653,6 @@
       border: 0;
       overflow-y: auto;
       overscroll-behavior: contain;
-      transition: visibility 250ms;
     }
     .lsd-nav li, .lsd-toc-sidebar li {
       display: flex;
@@ -684,7 +714,6 @@
       font-weight: 700;
       color: var(--lsd-primary-fg);
       background: var(--lsd-primary);
-      transition: visibility 250ms;
 
       & :is(a, span) {
         flex: 1;
@@ -724,7 +753,7 @@
   /* From 60em the contents are the column on the right, unless they are in
      the navigation: as if this layer did not have them. */
   @media screen and (60em <= width < 76.25em) {
-    .lsd-layout:not(.lsd-toc-integrated) {
+    .lsd-layout:not(:has(.lsd-nav lsd-toc)) {
       & :is(lsd-toc, lsd-toc *):not(#lsd-1):not(#lsd-2) { all: revert-layer; }
       & :is(.lsd-nav-page, #lsd-contents, .lsd-tier-open[for="lsd-contents"]):not(#lsd-1):not(#lsd-2) { display: none; }
       .lsd-drawer-toggle:checked ~ & .lsd-drawer:has(#lsd-contents) { --lsd-menu-pages: visible; }
@@ -733,7 +762,7 @@
 
   /* Below 60em they are in the menu, over the navigation, or alone. */
   @media screen and (width < 60em) {
-    .lsd-layout:not(.lsd-toc-integrated) {
+    .lsd-layout:not(:has(.lsd-nav lsd-toc)) {
       & .lsd-drawer {
         display: block;
         position: fixed;

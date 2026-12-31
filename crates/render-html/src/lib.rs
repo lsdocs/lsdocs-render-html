@@ -1468,8 +1468,6 @@ mod tests {
                 render_default(serde_json::json!({"toc_integrate": integrate}), &page).unwrap();
             let start = html.find("<nav class=\"lsd-nav\"").unwrap();
             let end = html.find("<main").unwrap();
-            let layout = html.contains("<div class=\"lsd-layout lsd-toc-integrated\">");
-            assert_eq!(layout, integrate, "{html}");
             html[start..end].to_owned()
         };
         // In the page's row: no other row starts or ends in between.
@@ -1493,6 +1491,24 @@ mod tests {
             let (before, _) = html.split_once("<lsd-toc>").unwrap();
             assert!(before.contains("</nav>"), "{html}");
         }
+    }
+
+    #[test]
+    fn a_replaced_navigation_leaves_the_contents() {
+        let root = temp("nav-override");
+        write(
+            &root.join("over/templates/page.html"),
+            "{% extends \"theme/page.html\" %}{% block nav %}<nav>Mine</nav>{% endblock %}",
+        );
+        let theme = theme::load(DEFAULT_THEME, &root, Some(Path::new("over"))).unwrap();
+        for integrate in [false, true] {
+            let settings = serde_json::json!({"toc_integrate": integrate});
+            let prepared = Prepared::new(&theme, Some(&settings), "settings").unwrap();
+            let page = menu_doc("guide/install.md", "T");
+            let html = render_page(prepared.env(), &page, &site(), &Options::default()).unwrap();
+            assert_eq!(html.matches("<lsd-toc>").count(), 1, "{integrate}: {html}");
+        }
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]
@@ -1866,14 +1882,18 @@ mod tests {
             .1;
         assert!(hidden[..hidden.find('}').unwrap()].ends_with("{ display: none; "));
         assert!(menu.contains("    .lsd-tier-toggle {\n      display: block;"));
-        let (wide, narrow) = css.split_once("@media (width < 76.25em)").unwrap();
+        let (wide, narrow) = css
+            .split_once("@media screen and (width < 76.25em)")
+            .unwrap();
         // Hidden (so out of the tab order) by default, ...
         let rule = &wide[wide.find(".lsd-drawer-toggle {").unwrap()..];
         let rule = &rule[..rule.find('}').unwrap()];
         assert!(rule.contains("visibility: hidden;"), "{rule}");
         // ... shown with its button below 76.25em, and hidden again
         // where the button is (no navigation, 60em to 76.25em).
-        let (middle, small) = narrow.split_once("  @media (width < 60em)").unwrap();
+        let (middle, small) = narrow
+            .split_once("  @media screen and (width < 60em)")
+            .unwrap();
         assert!(middle.contains(".lsd-drawer-toggle { visibility: visible; }"));
         assert!(
             middle.contains("body:not(:has(.lsd-nav)) .lsd-drawer-toggle { visibility: hidden; }")

@@ -3,7 +3,7 @@
 // IntersectionObserver tells when a section's top crosses the fold (the
 // top of the page below the header: the page's `scroll-padding-top`).
 //
-// Of the lists with API items in them (`ul.lsd-toc-items`), only those of
+// Of the lists with API items in them (`.lsd-toc-items`), only those of
 // the entry being read and of the entries above it are shown: they have
 // `data-open`, and `data-follow` on the element hides the others.
 /**
