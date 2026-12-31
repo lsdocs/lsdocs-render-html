@@ -67,6 +67,16 @@ Items marked `[ ]` under TODO are also limitations until done.
   blocks titled `argument` and `options` (their values as JSON, if set)
   and `content` (plain). A `custom` node without `content` is still an
   empty `div`.
+- Links in a code block (its `children`) are put into its highlighted
+  HTML if the texts are the same. If not (a reference that got other text
+  when it was resolved), the children are shown without highlighting, and
+  the name of an API item in its signature is not marked.
+- An API item's signature wraps. Its wrapped lines are indented only in
+  browsers with `text-indent: hanging each-line`.
+- The `default` theme's table of contents shows the lists of API items
+  around the one being read, and all of them without JavaScript. The
+  letters of its badges are for the kinds lsdocs' own API plugins write;
+  any other kind gets its first letter.
 - The theme (and overrides) are loaded once per session. A theme
   directory's files and directories, and the overrides', are reported as
   settings files (`config_files`, absolute paths), so the host's cache

@@ -25,7 +25,7 @@
 //! | `theme` | `"default"` | A built-in theme's name, else a theme directory, relative to the project directory. |
 //! | `theme_settings` | none | Settings for the theme, each declared (with its default) in the theme's `theme.toml`. |
 //! | `overrides` | none | A directory (relative to the project directory) whose `templates/` and `assets/` are layered on the theme's, file by file. |
-//! | `heading_anchors` | `true` | Add a `#` link to each heading with an id. |
+//! | `heading_anchors` | `true` | Add a `#` link to each heading, and each API item's signature, with an id. |
 //! | `sitemap` | `true` | Write `sitemap.xml`. Without an absolute `base_url`, `true` given explicitly is a warning. |
 //!
 //! A theme is a directory of `theme.toml` (its `[settings]`, with their
@@ -46,7 +46,7 @@
 //! | `page.root` | Relative path from this page to the site root, e.g. `../`. |
 //! | `page.canonical` | The page's absolute URL (an `index.html` page's ends in its folder), when `site.base_url` is absolute; else undefined. |
 //! | `page.nav` | Site navigation from `transform-nav`, if it ran (`items`, `prev`, `next`). |
-//! | `page.toc` | The page's sections from `transform-toc`, if any (`[{id, title, level, children}]`). |
+//! | `page.toc` | The page's sections and API items from `transform-toc`, if any (`[{id, title, level, children}]`; an item has no `level`, and may have a `name`, the full one, and a `kind`, such as `class`). |
 //! | `page.previous`, `page.next` | The neighboring pages in the navigation (`title`, `source`), if any. |
 //! | `site.title`, `site.base_url` | From `[site]` in `lsdocs.toml`; in a versioned build `base_url` ends in the version's folder. |
 //! | `site.version` | In a versioned build, the `versions` entry (`version`, `title`, `aliases`, `versions`: every version's `{version, title, aliases}`, and `list`: the URL of `versions.json` relative to the page); else undefined. |
@@ -72,7 +72,11 @@
 //! attributes prefixed `lsd-`, listed in `docs/content/reference/html-markup.md`.
 //! `custom:highlight` nodes from `transform-highlight` are written as the
 //! highlighted HTML they carry, in an `lsd-code` figure; the themes color
-//! their tokens. Other `custom` nodes are a `div` (or the block
+//! their tokens. Links in a code block (its `children`) are put into the
+//! highlighted HTML. A `custom:api-item` is an `lsd-api-item` holding an
+//! `lsd-api-signature` and an `lsd-api-body`, from its nodes of those
+//! kinds, its id being that of the `object_target` it starts with. Other
+//! `custom` nodes are a `div` (or the block
 //! element their `html_tag` names: `p`, `h1` to `h6`, `section`, `aside`,
 //! `nav`) with their kind, prefixed `lsd-`, as its class (and their `id`
 //! attribute as its id) around their children, or, with the attribute
@@ -138,6 +142,7 @@ use serde::{Deserialize, Serialize};
 
 pub mod assets;
 mod body;
+mod code;
 pub mod search;
 pub mod theme;
 pub mod versions;
@@ -403,7 +408,7 @@ impl Renderer for Html {
 /// Rendering options, from the plugin's settings.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Options {
-    /// Add a `#` link to each heading that has an id.
+    /// Add a `#` link to each heading, and each API item, that has an id.
     pub heading_anchors: bool,
 }
 
@@ -1185,6 +1190,88 @@ mod tests {
             assert!(files.contains(&path), "{path} not in {files:?}");
         }
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_toc_lists_items() {
+        let item = |id: &str, kind: &str, children: Vec<serde_json::Value>| {
+            serde_json::json!({
+                "id": id, "title": id, "name": format!("p.{id}<T>"), "kind": kind,
+                "children": children,
+            })
+        };
+        let render = |theme: &str, toc: serde_json::Value| {
+            let mut doc = doc("a.md");
+            doc.metadata.insert("toc".into(), toc);
+            let html = render_with(theme, Path::new(""), None, &doc).unwrap();
+            let (_, toc) = html.split_once("On this page").unwrap();
+            toc[..toc.find("</nav>").or(toc.find("</details>")).unwrap()].to_owned()
+        };
+        let badge = |group: &str, kind: &str, letter: &str| {
+            format!(
+                "<span class=\"lsd-toc-badge\" data-group=\"{group}\" role=\"img\" \
+                 title=\"{kind}\" aria-label=\"{kind}\">{letter}</span>"
+            )
+        };
+        let methods = vec![item("m", "method", Vec::new())];
+        let toc = serde_json::json!([
+            {"id": "s", "title": "S", "level": 2, "children": [
+                item("c", "class", methods.clone()),
+                {"id": "h", "title": "H", "level": 3, "children": [
+                    {"id": "i", "title": "I", "level": 4, "children": []},
+                ]},
+            ]},
+            item("t", "type alias", Vec::new()),
+            item("mod", "module", Vec::new()),
+            item("r", "re-export", Vec::new()),
+            {"id": "n", "title": "N", "children": []},
+        ]);
+        let html = render("default", toc.clone());
+        for badge in [
+            badge("data", "class", "C"),
+            badge("procedure", "method", "M"),
+            badge("alias", "type alias", "T"),
+            badge("other", "module", "M"),
+            badge("other", "re-export", "R"),
+        ] {
+            assert!(html.contains(&badge), "{badge}: {html}");
+        }
+        assert_eq!(html.matches("lsd-toc-badge").count(), 5, "{html}");
+        assert!(
+            html.contains(&format!(
+                "<a href=\"#c\" title=\"p.c&lt;T&gt;\">{}c</a>",
+                badge("data", "class", "C")
+            )),
+            "{html}"
+        );
+        // Of the nested lists, those of S and of the class hold items.
+        assert_eq!(html.matches("<ul class=\"lsd-toc-items\">").count(), 2);
+        assert!(html.contains("<a href=\"#h\">H</a>\n<ul>"), "{html}");
+        // The plain theme lists the same, without badges.
+        let plain = render("plain", toc);
+        assert!(plain.contains("<a href=\"#c\">c</a>"), "{plain}");
+        assert!(!plain.contains("lsd-toc"), "{plain}");
+
+        // Without items.
+        let html = render(
+            "default",
+            serde_json::json!([{"id": "a", "title": "A", "level": 2, "children": [
+                {"id": "b", "title": "B", "level": 3, "children": []},
+            ]}]),
+        );
+        assert!(
+            !html.contains("lsd-toc-items") && !html.contains("lsd-toc-badge"),
+            "{html}"
+        );
+
+        // The list of the only top entry is open, those in it are not.
+        let html = render(
+            "default",
+            serde_json::json!([item("mod", "module", vec![item("c", "class", methods)])]),
+        );
+        let (first, rest) = html.split_once("#c").unwrap();
+        assert!(!first.contains("lsd-toc-items"), "{html}");
+        assert!(rest.contains("<ul class=\"lsd-toc-items\">"), "{html}");
     }
 
     /// A page with every part of the default theme's chrome: navigation,

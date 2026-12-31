@@ -1,7 +1,7 @@
 //! Renders `tests/site` with both built-in themes and snapshots every page,
 //! so markup and template changes show up in review. The pages are parsed
-//! with lsdocs-parser-markdown; navigation, toc and a tab set are added by
-//! hand (they come from other plugins).
+//! with lsdocs-parser-markdown; navigation, toc, a tab set and a page of
+//! API items are added by hand (they come from other plugins).
 //!
 //! After an intended change, update the snapshots with
 //! `INSTA_UPDATE=always cargo test --test site` and review the diff.
@@ -10,10 +10,13 @@
 
 use std::path::{Path, PathBuf};
 
-use lsdocs_plugin_sdk::doctree::{Custom, Document, Node, Paragraph, text};
+use lsdocs_plugin_sdk::doctree::{
+    CodeBlock, Custom, DefinitionDescription, DefinitionList, DefinitionTerm, Document, Heading,
+    Link, Node, ObjectTarget, Paragraph, Section, Strong, text,
+};
 use lsdocs_plugin_sdk::protocol::SiteInfo;
 use lsdocs_render_html::{Options, Prepared, render_page, theme};
-use serde_json::json;
+use serde_json::{Value, json};
 
 fn site_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/site")
@@ -89,7 +92,195 @@ fn pages() -> Vec<Document> {
     setup
         .metadata
         .insert("nav".into(), nav("guide/setup.md", Some("index.md"), None));
-    vec![index, setup]
+    let mut api = api_page();
+    api.metadata.insert("nav".into(), nav("api.md", None, None));
+    vec![index, setup, api]
+}
+
+fn custom(kind: &str, attrs: Value, children: Vec<Node>) -> Node {
+    Node::Custom(Custom {
+        kind: kind.into(),
+        attrs: serde_json::from_value(attrs).unwrap(),
+        children,
+        ..Custom::default()
+    })
+}
+
+fn paragraph(children: Vec<Node>) -> Node {
+    Node::Paragraph(Paragraph {
+        children,
+        ..Paragraph::default()
+    })
+}
+
+fn strong(value: &str) -> Node {
+    Node::Strong(Strong {
+        children: vec![text(value)],
+        ..Strong::default()
+    })
+}
+
+/// An API item as the API documentation framework writes it, with the code
+/// of its signature highlighted (by transform-highlight).
+fn api_item(kind: &str, name: &str, code: CodeBlock, html: &str, body: Vec<Node>) -> Node {
+    let own = name.rsplit('.').next().unwrap();
+    let at = code.value.find(own).unwrap();
+    let html =
+        format!("<pre class=\"highlight\"><code class=\"language-python\">{html}</code></pre>\n");
+    let code = custom(
+        "highlight",
+        json!({"language": "python", "html": html}),
+        vec![Node::CodeBlock(code)],
+    );
+    let path: Vec<&str> = name.split('.').collect();
+    custom(
+        "api-item",
+        json!({
+            "item_kind": kind, "scope": path, "domain": "py", "name": name,
+            "toc": {"title": own, "name": name, "kind": kind},
+        }),
+        vec![
+            Node::ObjectTarget(ObjectTarget {
+                id: format!("py.{name}"),
+                ..ObjectTarget::default()
+            }),
+            custom(
+                "api-signature",
+                json!({"names": [[at, at + own.len()]]}),
+                vec![code],
+            ),
+            custom("api-body", json!({}), body),
+        ],
+    )
+}
+
+fn python(value: &str, children: Vec<Node>) -> CodeBlock {
+    CodeBlock {
+        language: Some("python".into()),
+        value: value.into(),
+        children,
+        ..CodeBlock::default()
+    }
+}
+
+/// A page of API items: a class with two methods, one of which has a
+/// parameter whose type links to the class.
+fn api_page() -> Document {
+    let field = |name: &str, title: &str, term: Vec<Node>, description: &str| {
+        custom(
+            "api-field",
+            json!({"name": name}),
+            vec![
+                paragraph(vec![strong(title)]),
+                Node::DefinitionList(DefinitionList {
+                    children: vec![
+                        Node::DefinitionTerm(DefinitionTerm {
+                            children: term,
+                            ..DefinitionTerm::default()
+                        }),
+                        Node::DefinitionDescription(DefinitionDescription {
+                            children: vec![paragraph(vec![text(description)])],
+                            ..DefinitionDescription::default()
+                        }),
+                    ],
+                    ..DefinitionList::default()
+                }),
+            ],
+        )
+    };
+    let distance = api_item(
+        "method",
+        "geo.Point.distance",
+        python(
+            "def distance(other: Point) -> float",
+            vec![
+                text("def distance(other: "),
+                Node::Link(Link {
+                    url: "#py.geo.Point".into(),
+                    children: vec![text("Point")],
+                    ..Link::default()
+                }),
+                text(") -> float"),
+            ],
+        ),
+        "<span class=\"hl-storage\">def</span> \
+         <span class=\"hl-entity hl-name\">distance</span>\
+         (<span class=\"hl-variable hl-parameter\">other</span>: Point) -&gt; \
+         <span class=\"hl-support\">float</span>",
+        vec![
+            paragraph(vec![text("How far another point is.")]),
+            field(
+                "parameters",
+                "Parameters",
+                vec![strong("other"), text(" (Point)")],
+                "The other point.",
+            ),
+            field("returns", "Returns", vec![text("")], "The distance."),
+        ],
+    );
+    let norm = api_item(
+        "method",
+        "geo.Point.norm",
+        python("def norm() -> float", Vec::new()),
+        "<span class=\"hl-storage\">def</span> \
+         <span class=\"hl-entity hl-name\">norm</span>() -&gt; \
+         <span class=\"hl-support\">float</span>",
+        vec![paragraph(vec![text("How far it is from the origin.")])],
+    );
+    let class = api_item(
+        "class",
+        "geo.Point",
+        python("class Point(x: float, y: float)", Vec::new()),
+        "<span class=\"hl-storage\">class</span> \
+         <span class=\"hl-entity hl-name\">Point</span>\
+         (<span class=\"hl-variable hl-parameter\">x</span>: \
+         <span class=\"hl-support\">float</span>, \
+         <span class=\"hl-variable hl-parameter\">y</span>: \
+         <span class=\"hl-support\">float</span>)",
+        vec![
+            paragraph(vec![text("A point in the plane.")]),
+            distance,
+            norm,
+        ],
+    );
+    let section = |id: &str, level: u8, title: &str, children: Vec<Node>| {
+        let heading = Node::Heading(Heading {
+            level,
+            children: vec![text(title)],
+            ..Heading::default()
+        });
+        Node::Section(Section {
+            id: Some(id.into()),
+            children: [vec![heading], children].concat(),
+            ..Section::default()
+        })
+    };
+    let mut doc = Document::new("api.md");
+    doc.children = vec![section(
+        "api",
+        1,
+        "API",
+        vec![
+            section("about", 2, "About", vec![paragraph(vec![text("Points.")])]),
+            section("classes", 2, "Classes", vec![class]),
+        ],
+    )];
+    // As transform-toc writes it: entries of items have no `level`.
+    doc.metadata.insert(
+        "toc".into(),
+        json!([
+            {"id": "about", "title": "About", "level": 2, "children": []},
+            {"id": "classes", "title": "Classes", "level": 2, "children": [
+                {"id": "py.geo.Point", "title": "Point", "name": "geo.Point", "kind": "class", "children": [
+                    {"id": "py.geo.Point.distance", "title": "distance",
+                     "name": "geo.Point.distance", "kind": "method", "children": []},
+                    {"id": "py.geo.Point.norm", "title": "norm",
+                     "name": "geo.Point.norm", "kind": "method", "children": []},
+                ]},
+            ]},
+        ]),
+    );
+    doc
 }
 
 fn render(theme_name: &str) -> Vec<(String, String)> {

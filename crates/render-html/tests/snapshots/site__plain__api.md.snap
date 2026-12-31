@@ -1,0 +1,90 @@
+---
+source: crates/render-html/tests/site.rs
+expression: html
+---
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>API | Test site</title>
+<link rel="stylesheet" href="_lsdocs/plain.79182bc9.css">
+</head>
+<body class="has-nav">
+<header><a href="index.html">Test site</a></header>
+<div class="layout">
+<nav class="site-nav" aria-label="Site">
+<ul>
+<li><a href="index.html">Test site</a></li>
+<li><span>Guide</span>
+<ul>
+<li><a href="guide/setup.html">Setup</a></li>
+</ul></li>
+</ul>
+</nav>
+<main>
+<details class="page-toc">
+<summary>On this page</summary>
+<ul>
+<li><a href="#about">About</a></li>
+<li><a href="#classes">Classes</a>
+<ul>
+<li><a href="#py.geo.Point">Point</a>
+<ul>
+<li><a href="#py.geo.Point.distance">distance</a></li>
+<li><a href="#py.geo.Point.norm">norm</a></li>
+</ul></li>
+</ul></li>
+</ul>
+</details>
+<section id="api">
+<h1>API <a class="lsd-anchor" href="#api" aria-label="Link to this section">#</a></h1>
+<section id="about">
+<h2>About <a class="lsd-anchor" href="#about" aria-label="Link to this section">#</a></h2>
+<p>Points.</p>
+</section>
+<section id="classes">
+<h2>Classes <a class="lsd-anchor" href="#classes" aria-label="Link to this section">#</a></h2>
+<div class="lsd-api-item" id="py.geo.Point" data-kind="class" data-scope="geo.Point">
+<div class="lsd-api-signature"><pre class="highlight"><code class="language-python"><span class="hl-storage">class</span> <span class="hl-entity hl-name"><span class="lsd-api-name">Point</span></span>(<span class="hl-variable hl-parameter">x</span>: <span class="hl-support">float</span>, <span class="hl-variable hl-parameter">y</span>: <span class="hl-support">float</span>)</code></pre>
+<a class="lsd-anchor" href="#py.geo.Point" aria-label="Link to this item">#</a></div>
+<div class="lsd-api-body">
+<p>A point in the plane.</p>
+<div class="lsd-api-item" id="py.geo.Point.distance" data-kind="method" data-scope="geo.Point.distance">
+<div class="lsd-api-signature"><pre class="highlight"><code class="language-python"><span class="hl-storage">def</span> <span class="hl-entity hl-name"><span class="lsd-api-name">distance</span></span>(<span class="hl-variable hl-parameter">other</span>: <a href="#py.geo.Point">Point</a>) -&gt; <span class="hl-support">float</span></code></pre>
+<a class="lsd-anchor" href="#py.geo.Point.distance" aria-label="Link to this item">#</a></div>
+<div class="lsd-api-body">
+<p>How far another point is.</p>
+<div class="lsd-api-field" data-name="parameters"><p><strong>Parameters</strong></p>
+<dl class="lsd-definition-list">
+<dt><strong>other</strong> (Point)</dt>
+<dd><p>The other point.</p>
+</dd>
+</dl>
+</div>
+<div class="lsd-api-field" data-name="returns"><p><strong>Returns</strong></p>
+<dl class="lsd-definition-list">
+<dt></dt>
+<dd><p>The distance.</p>
+</dd>
+</dl>
+</div>
+</div>
+</div>
+<div class="lsd-api-item" id="py.geo.Point.norm" data-kind="method" data-scope="geo.Point.norm">
+<div class="lsd-api-signature"><pre class="highlight"><code class="language-python"><span class="hl-storage">def</span> <span class="hl-entity hl-name"><span class="lsd-api-name">norm</span></span>() -&gt; <span class="hl-support">float</span></code></pre>
+<a class="lsd-anchor" href="#py.geo.Point.norm" aria-label="Link to this item">#</a></div>
+<div class="lsd-api-body">
+<p>How far it is from the origin.</p>
+</div>
+</div>
+</div>
+</div>
+</section>
+</section>
+
+</main>
+</div>
+<footer>Built with lsdocs</footer>
+</body>
+</html>
