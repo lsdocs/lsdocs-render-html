@@ -13,6 +13,7 @@ use lsdocs_plugin_sdk::doctree::{
 use lsdocs_plugin_sdk::relative_path;
 
 use crate::Options;
+use crate::code::{Mark, mark, text as text_of};
 
 /// Elements a block `custom` node may ask for with `html_tag`. A `pre`
 /// keeps its content's spaces and newlines; for text drawn like a code
@@ -279,23 +280,9 @@ fn code_figure(
     caption: Option<&Caption>,
     out: &mut String,
 ) {
-    let (block, highlighted) = match code {
-        Node::Custom(n) => (
-            n.children.iter().find_map(|c| match c {
-                Node::CodeBlock(b) => Some(b),
-                _ => None,
-            }),
-            n.attrs.get("html").and_then(serde_json::Value::as_str),
-        ),
-        Node::CodeBlock(b) => (Some(b), None),
-        _ => (None, None),
-    };
-    let language = block
-        .and_then(|b| b.language.as_deref())
-        .or_else(|| match code {
-            Node::Custom(n) => n.attrs.get("language").and_then(serde_json::Value::as_str),
-            _ => None,
-        });
+    let Code {
+        block, language, ..
+    } = Code::of(code);
     let mut attrs = String::from(" class=\"lsd-code\"");
     if let Some(id) = id {
         attrs.push_str(&format!(" id=\"{}\"", escape(id)));
@@ -354,22 +341,113 @@ fn code_figure(
             out.push_str("</figcaption>");
         }
     }
-    match (highlighted, block) {
-        (Some(html), _) => out.push_str(html.trim_end_matches('\n')),
-        (None, Some(block)) => {
-            let class = block
-                .language
-                .as_ref()
-                .map(|l| format!(" class=\"language-{}\"", escape(l)))
-                .unwrap_or_default();
-            out.push_str(&format!(
-                "<pre><code{class}>{}</code></pre>",
-                escape(&block.value)
-            ));
-        }
-        (None, None) => {}
-    }
+    code_html(opts, code, out);
     out.push_str("</figure></lsd-copy>\n");
+}
+
+/// The code as `<pre><code>`, highlighted if it is, with the links its
+/// block's children have.
+fn code_html(opts: &Page<'_>, code: &Node, out: &mut String) {
+    let Code {
+        block,
+        language,
+        html,
+    } = Code::of(code);
+    let class = language
+        .map(|l| format!(" class=\"language-{}\"", escape(l)))
+        .unwrap_or_default();
+    let html = match (html, block) {
+        (Some(html), _) => html.trim_end_matches('\n').to_owned(),
+        (None, Some(block)) => {
+            format!("<pre><code{class}>{}</code></pre>", escape(&block.value))
+        }
+        (None, None) => return,
+    };
+    let nodes = block.map_or(&[][..], |b| &b.children);
+    if nodes.is_empty() {
+        out.push_str(&html);
+        return;
+    }
+    let mut links = Vec::new();
+    let mut text = String::new();
+    let same = links_in(opts, nodes, &mut text, &mut links)
+        && text.trim_end_matches('\n') == text_of(&html).trim_end_matches('\n');
+    if same {
+        out.push_str(&mark(&html, &links));
+    } else {
+        out.push_str(&format!("<pre><code{class}>"));
+        children(opts, nodes, out);
+        out.push_str("</code></pre>");
+    }
+}
+
+/// A block of code: a code block, or a `custom:highlight` around one.
+struct Code<'a> {
+    block: Option<&'a CodeBlock>,
+    language: Option<&'a str>,
+    /// Its highlighted HTML, as `<pre><code>`.
+    html: Option<&'a str>,
+}
+
+impl<'a> Code<'a> {
+    fn of(node: &'a Node) -> Self {
+        let (block, attrs) = match node {
+            Node::CodeBlock(b) => (Some(b), None),
+            Node::Custom(n) => (
+                n.children.iter().find_map(|c| match c {
+                    Node::CodeBlock(b) => Some(b),
+                    _ => None,
+                }),
+                Some(&n.attrs),
+            ),
+            _ => (None, None),
+        };
+        let attr = |key: &str| attrs?.get(key)?.as_str();
+        Code {
+            block,
+            language: block
+                .and_then(|b| b.language.as_deref())
+                .or_else(|| attr("language")),
+            html: attr("html"),
+        }
+    }
+}
+
+/// Adds the text of `nodes` to `text` and a mark for each link in them to
+/// `links`. False if they have something that is no text, such as an
+/// image, which marks in the code would leave out.
+fn links_in(opts: &Page<'_>, nodes: &[Node], text: &mut String, links: &mut Vec<Mark>) -> bool {
+    nodes.iter().all(|node| match node {
+        Node::Text(n) => {
+            text.push_str(&n.value);
+            true
+        }
+        Node::InlineCode(n) => {
+            text.push_str(&n.value);
+            true
+        }
+        Node::Link(n) => {
+            let start = text.len();
+            // A link in a link is not drawn: HTML has none.
+            let all = links_in(opts, &n.children, text, &mut Vec::new());
+            links.push(Mark {
+                range: start..text.len(),
+                open: format!("<a{}>", link_attrs(opts, n)),
+                close: "</a>",
+            });
+            all
+        }
+        other => !other.children().is_empty() && links_in(opts, other.children(), text, links),
+    })
+}
+
+/// A link's `href` and `title`.
+fn link_attrs(opts: &Page<'_>, n: &Link) -> String {
+    format!(
+        " href=\"{}\"{}",
+        escape(&link_href(opts.source, n)),
+        title_attr(&n.title)
+    )
 }
 
 fn render(opts: &Page<'_>, node: &Node, out: &mut String) {
@@ -496,12 +574,7 @@ fn render(opts: &Page<'_>, node: &Node, out: &mut String) {
         Node::Superscript(n) => wrap(opts, "sup", "", &n.children, out, false),
         Node::InlineCode(n) => out.push_str(&format!("<code>{}</code>", escape(&n.value))),
         Node::Link(n) => {
-            let attrs = format!(
-                " href=\"{}\"{}",
-                escape(&link_href(opts.source, n)),
-                title_attr(&n.title)
-            );
-            wrap(opts, "a", &attrs, &n.children, out, false);
+            wrap(opts, "a", &link_attrs(opts, n), &n.children, out, false);
         }
         Node::Image(n) => {
             out.push_str(&format!(
@@ -654,11 +727,8 @@ fn render(opts: &Page<'_>, node: &Node, out: &mut String) {
             for child in &n.children {
                 match child {
                     Node::Link(link) => {
-                        let attrs = format!(
-                            " class=\"lsd-button\" href=\"{}\"{}{data}",
-                            escape(&link_href(opts.source, link)),
-                            title_attr(&link.title)
-                        );
+                        let attrs =
+                            format!(" class=\"lsd-button\"{}{data}", link_attrs(opts, link));
                         wrap(opts, "a", &attrs, &link.children, out, false);
                     }
                     other => render(opts, other, out),
@@ -1605,6 +1675,97 @@ mod tests {
              <div class=\"lsd-highlight\"><lsd-copy><figure class=\"lsd-code\">\
              <pre><code>x</code></pre></figure></lsd-copy>\n</div>\n"
         );
+    }
+
+    /// A code block in C++ with `children`, and the same highlighted (as
+    /// `html`, in the tags transform-highlight writes).
+    fn cpp(value: &str, html: &str, children: Vec<Node>) -> [Node; 2] {
+        let code = Node::CodeBlock(CodeBlock {
+            language: Some("cpp".into()),
+            value: value.into(),
+            children,
+            ..CodeBlock::default()
+        });
+        let html =
+            format!("<pre class=\"highlight\"><code class=\"language-cpp\">{html}</code></pre>\n");
+        let highlighted = Node::Custom(Custom {
+            kind: "highlight".into(),
+            attrs: [
+                ("language".to_owned(), serde_json::json!("cpp")),
+                ("html".to_owned(), serde_json::json!(html)),
+            ]
+            .into(),
+            children: vec![code.clone()],
+            ..Custom::default()
+        });
+        [code, highlighted]
+    }
+
+    fn link(url: &str, name: &str) -> Node {
+        Node::Link(Link {
+            url: url.into(),
+            children: vec![text(name)],
+            ..Link::default()
+        })
+    }
+
+    #[test]
+    fn links_are_drawn_in_code() {
+        let [plain, highlighted] = cpp(
+            "Vec<T>& f(U)\n",
+            "<span class=\"hl-a\">Vec&lt;T&gt;</span>&amp; f(U)\n",
+            // Its text may lack the last line break; a link may be in
+            // another node.
+            vec![
+                link("api.md#Vec", "Vec"),
+                text("<T>& f("),
+                Node::Emphasis(lsdocs_plugin_sdk::doctree::Emphasis {
+                    children: vec![Node::Link(Link {
+                        url: "#U".into(),
+                        title: Some("a \"U\"".into()),
+                        children: vec![text("U")],
+                        ..Link::default()
+                    })],
+                    ..Default::default()
+                }),
+                text(")"),
+            ],
+        );
+        let figure = "<lsd-copy><figure class=\"lsd-code\" data-language=\"cpp\">";
+        assert_eq!(
+            render_nodes(vec![plain]),
+            format!(
+                "{figure}<pre><code class=\"language-cpp\"><a href=\"api.html#Vec\">Vec</a>\
+                 &lt;T&gt;&amp; f(<a href=\"#U\" title=\"a &quot;U&quot;\">U</a>)\n\
+                 </code></pre></figure></lsd-copy>\n"
+            )
+        );
+        assert_eq!(
+            render_nodes(vec![highlighted]),
+            format!(
+                "{figure}<pre class=\"highlight\"><code class=\"language-cpp\">\
+                 <span class=\"hl-a\"><a href=\"api.html#Vec\">Vec</a>&lt;T&gt;</span>\
+                 &amp; f(<a href=\"#U\" title=\"a &quot;U&quot;\">U</a>)\n\
+                 </code></pre></figure></lsd-copy>\n"
+            )
+        );
+    }
+
+    /// A reference that got other text when it was resolved.
+    #[test]
+    fn other_text_shows_the_children() {
+        for code in cpp(
+            "Vec<T> f()",
+            "<span class=\"hl-a\">Vec&lt;T&gt;</span> f()",
+            vec![link("#Vec", "std::Vec"), text("<T> f()")],
+        ) {
+            assert_eq!(
+                render_nodes(vec![code]),
+                "<lsd-copy><figure class=\"lsd-code\" data-language=\"cpp\">\
+                 <pre><code class=\"language-cpp\"><a href=\"#Vec\">std::Vec</a>\
+                 &lt;T&gt; f()</code></pre></figure></lsd-copy>\n"
+            );
+        }
     }
 
     #[test]
