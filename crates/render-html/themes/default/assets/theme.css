@@ -398,7 +398,9 @@
       border-left: 2px solid var(--lsd-accent);
       font-size: inherit;
 
-      & ul ul { margin-left: 0; border-left: 0; }
+      /* Not the navigation's line and indent. */
+      & ul { margin-left: 0; padding-left: 0; border-left: 0; }
+      & ul ul { padding-left: 0.75rem; }
     }
     & .lsd-toc-title { display: none; }
     & .lsd-nav-page .lsd-toc-title { display: block; }

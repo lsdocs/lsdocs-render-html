@@ -1,0 +1,46 @@
+// The menu of narrow screens: checkboxes and CSS slide it and its tiers
+// (theme.css, the layer lsd-menu). This adds what they cannot do: it
+// closes on a link to a part of the page, on Escape and when the browser
+// shows the page again, and opens the contents where the reader is.
+
+/** Whether following `link` stays on `page` (both absolute URLs). */
+export function closesMenu(link: string, page: string): boolean {
+  const [path, hash] = split(link);
+  return hash && path === split(page)[0];
+}
+
+/** `url` without its hash, and whether it has one. */
+function split(url: string): [string, boolean] {
+  const at = url.indexOf("#");
+  return at < 0 ? [url, false] : [url.slice(0, at), true];
+}
+
+/** Adds the menu's behavior to the page, if it has a menu. */
+export function define(): void {
+  const drawer = document.querySelector<HTMLInputElement>("#lsd-drawer");
+  const menu = document.querySelector<HTMLElement>(".lsd-drawer");
+  if (!drawer || !menu) return;
+
+  menu.addEventListener("click", (event) => {
+    if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    const link = event.target instanceof Element ? event.target.closest("a") : null;
+    if (link && closesMenu(link.href, location.href)) drawer.checked = false;
+  });
+  addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !drawer.checked || document.querySelector("dialog[open]")) return;
+    drawer.checked = false;
+    drawer.focus();
+  });
+  // Back to this page, which the browser kept as it was left.
+  addEventListener("pageshow", (event) => {
+    if (event.persisted) drawer.checked = false;
+  });
+  // <lsd-toc> marks the lists that hold what is being read.
+  drawer.addEventListener("change", () => {
+    if (!drawer.checked) return;
+    for (const tier of menu.querySelectorAll<HTMLElement>(".lsd-toc-items")) {
+      const toggle = tier.parentElement?.querySelector<HTMLInputElement>(":scope > .lsd-tier-toggle");
+      if (toggle) toggle.checked = tier.hasAttribute("data-open");
+    }
+  });
+}
