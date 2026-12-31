@@ -39,6 +39,13 @@ footer = ""
 # e.g. "https://example.com/repo/edit/main/docs/{path}"; empty: none.
 # Generated pages (`generated` metadata, set by the host) get none.
 edit_url = ""
+# Put the page's table of contents in the navigation, below the page, in
+# place of the column on the right. The menu of narrow screens has it
+# either way.
+toc_integrate = false
+# Title the page's table of contents with the page's title, instead of "On
+# this page".
+toc_title_is_page_title = false
 # The project's repository, linked from the header next to search: a URL,
 # e.g. "https://github.com/me/project" (GitHub, GitLab, Codeberg and
 # Bitbucket get their icon, others a generic one); empty: no link.

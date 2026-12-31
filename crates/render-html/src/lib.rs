@@ -1245,7 +1245,11 @@ mod tests {
             "{html}"
         );
         // Of the nested lists, those of S and of the class hold items.
-        assert_eq!(html.matches("<ul class=\"lsd-toc-items\">").count(), 2);
+        assert_eq!(
+            html.matches("<div class=\"lsd-tier lsd-toc-items\">")
+                .count(),
+            2
+        );
         assert!(html.contains("<a href=\"#h\">H</a>\n<ul>"), "{html}");
         // The plain theme lists the same, without badges.
         let plain = render("plain", toc);
@@ -1271,7 +1275,10 @@ mod tests {
         );
         let (first, rest) = html.split_once("#c").unwrap();
         assert!(!first.contains("lsd-toc-items"), "{html}");
-        assert!(rest.contains("<ul class=\"lsd-toc-items\">"), "{html}");
+        assert!(
+            rest.contains("<div class=\"lsd-tier lsd-toc-items\">"),
+            "{html}"
+        );
     }
 
     /// A page with every part of the default theme's chrome: navigation,
@@ -1295,7 +1302,7 @@ mod tests {
             serde_json::json!({
                 "items": [
                     {"title": "Home", "url": "index.md", "source": "index.md"},
-                    {"title": "Guide", "children": [
+                    {"title": "Guide", "open": true, "children": [
                         {"title": "A", "url": "guide/a.md", "source": "guide/a.md", "current": true},
                     ]},
                 ],
@@ -1311,6 +1318,334 @@ mod tests {
         let theme = theme::load(DEFAULT_THEME, Path::new(""), None)?;
         let prepared = Prepared::new(&theme, Some(&settings), "html/settings.toml")?;
         render_page(prepared.env(), doc, &site(), &Options::default()).map_err(|e| e.to_string())
+    }
+
+    /// The page `source`, titled `title`, with a table of contents and the
+    /// navigation: a home page, a landing page (`guide/index.md`) with two
+    /// pages, one of them a section in turn, and a group.
+    fn menu_doc(source: &str, title: &str) -> Document {
+        let mut page = doc(source);
+        page.metadata
+            .insert("title".into(), serde_json::json!(title));
+        page.metadata.insert(
+            "toc".into(),
+            serde_json::json!([
+                {"id": "a", "title": "A", "level": 2, "children": [
+                    {"id": "b", "title": "B", "level": 3, "children": []},
+                ]},
+                {"id": "c", "title": "C", "level": 2, "children": [
+                    {"id": "k", "title": "K", "name": "m.K", "kind": "class", "children": [
+                        {"id": "f", "title": "f", "name": "m.K.f", "kind": "method", "children": []},
+                    ]},
+                ]},
+            ]),
+        );
+        let item = |title: &str, at: &str, children: Vec<serde_json::Value>| {
+            let mut item = serde_json::json!({"title": title});
+            if !at.is_empty() {
+                item["source"] = at.into();
+                if at == source {
+                    item["current"] = true.into();
+                }
+            }
+            if !children.is_empty() {
+                if at == source
+                    || children
+                        .iter()
+                        .any(|c| c["current"] == true || c["open"] == true)
+                {
+                    item["open"] = true.into();
+                }
+                item["children"] = children.into();
+            }
+            item
+        };
+        page.metadata.insert(
+            "nav".into(),
+            serde_json::json!({"items": [
+                item("Home", "index.md", vec![]),
+                item("Guide <b> & \"c\" {title}", "guide/index.md", vec![
+                    item("Install", "guide/install.md", vec![]),
+                    item("Deep", "guide/deep/index.md", vec![
+                        item("Down", "guide/deep/down.md", vec![]),
+                    ]),
+                ]),
+                item("Reference", "", vec![item("Cli", "cli.md", vec![])]),
+            ]}),
+        );
+        page
+    }
+
+    /// The ids of the checked boxes of the menu's tiers.
+    fn open_tiers(html: &str) -> Vec<&str> {
+        html.split("<input class=\"lsd-tier-toggle\"")
+            .skip(1)
+            .map(|rest| &rest[..rest.find('>').unwrap()])
+            .filter(|input| input.ends_with(" checked"))
+            .map(|input| input.split("id=\"").nth(1).unwrap())
+            .map(|id| &id[..id.find('"').unwrap()])
+            .collect()
+    }
+
+    const MENU_PAGES: [&str; 5] = [
+        "index.md",
+        "guide/install.md",
+        "guide/index.md",
+        "guide/deep/down.md",
+        "genindex.md",
+    ];
+
+    #[test]
+    fn the_contents_are_titled_with_the_page() {
+        let page = menu_doc("guide/install.md", "A <b> & \"c\"");
+        let title = |settings| {
+            let html = render_default(settings, &page).unwrap();
+            assert!(
+                html.contains("<nav class=\"lsd-toc-sidebar\" aria-label=\"On this page\">"),
+                "{html}"
+            );
+            let (_, title) = html.split_once("<p class=\"lsd-toc-title").unwrap();
+            title[..title.find("</p>").unwrap()].to_owned()
+        };
+        let own = title(serde_json::json!({"toc_title_is_page_title": true}));
+        assert!(
+            own.contains("<span>A &lt;b&gt; &amp; &quot;c&quot;</span>"),
+            "{own}"
+        );
+        assert!(!own.contains("On this page"), "{own}");
+        let default = title(serde_json::json!({}));
+        assert!(default.contains("<span>On this page</span>"), "{default}");
+    }
+
+    #[test]
+    fn the_contents_are_in_the_page_once() {
+        for integrate in [false, true] {
+            for (source, nav) in MENU_PAGES
+                .map(|s| (s, true))
+                .into_iter()
+                .chain([("a.md", false)])
+            {
+                let mut page = menu_doc(source, "T");
+                if !nav {
+                    page.metadata.remove("nav");
+                }
+                let html =
+                    render_default(serde_json::json!({"toc_integrate": integrate}), &page).unwrap();
+                let at = format!("{source}, {integrate}: {html}");
+                assert_eq!(html.matches("<lsd-toc>").count(), 1, "{at}");
+                // Without other pages, the contents are the whole menu.
+                assert_eq!(
+                    html.matches("id=\"lsd-contents\"").count(),
+                    usize::from(nav),
+                    "{at}"
+                );
+                let mut ids = std::collections::BTreeSet::new();
+                for id in html.split(" id=\"").skip(1) {
+                    let id = &id[..id.find('"').unwrap()];
+                    assert!(ids.insert(id), "{id} twice: {at}");
+                }
+                // Every label is of a box.
+                for id in html.split(" for=\"").skip(1) {
+                    let id = &id[..id.find('"').unwrap()];
+                    assert!(ids.contains(id), "no {id}: {at}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn integrated_contents_are_below_the_current_page() {
+        let render = |source: &str, integrate: bool| {
+            let page = menu_doc(source, "T");
+            let html =
+                render_default(serde_json::json!({"toc_integrate": integrate}), &page).unwrap();
+            let start = html.find("<nav class=\"lsd-nav\"").unwrap();
+            let end = html.find("<main").unwrap();
+            let layout = html.contains("<div class=\"lsd-layout lsd-toc-integrated\">");
+            assert_eq!(layout, integrate, "{html}");
+            html[start..end].to_owned()
+        };
+        // In the page's row: no other row starts or ends in between.
+        let html = render("guide/install.md", true);
+        let (_, row) = html.split_once("aria-current=\"page\"").unwrap();
+        let (row, _) = row.split_once("<lsd-toc>").unwrap();
+        assert!(!row.contains("<li") && !row.contains("</li>"), "{html}");
+        // A landing page's, before the pages below it.
+        let html = render("guide/index.md", true);
+        let (_, row) = html.split_once("aria-current=\"page\"").unwrap();
+        let (row, rest) = row.split_once("<lsd-toc>").unwrap();
+        assert!(!row.contains("<li") && !row.contains("</li>"), "{html}");
+        assert!(rest.contains("Install"), "{html}");
+        // Of a page that is not in the navigation: first.
+        let html = render("genindex.md", true);
+        let (before, _) = html.split_once("<lsd-toc>").unwrap();
+        assert_eq!(before.matches("<li").count(), 1, "{html}");
+        // Without the setting, after the navigation.
+        for source in MENU_PAGES {
+            let html = render(source, false);
+            let (before, _) = html.split_once("<lsd-toc>").unwrap();
+            assert!(before.contains("</nav>"), "{html}");
+        }
+    }
+
+    #[test]
+    fn rows_say_what_they_open() {
+        let html =
+            render_default(serde_json::json!({}), &menu_doc("guide/install.md", "T")).unwrap();
+        // A page: a link alone.
+        assert!(
+            html.contains("<li><a href=\"../index.html\">Home</a></li>"),
+            "{html}"
+        );
+        // A landing page: a link, and apart from it a box, its button and
+        // the tier, whose title is a link too.
+        let row = "<li class=\"lsd-nav-section\"><a href=\"deep/index.html\">Deep</a>\
+                   <input class=\"lsd-tier-toggle\" type=\"checkbox\" id=\"lsd-nav-2\" \
+                   autocomplete=\"off\" aria-label=\"Pages in Deep\">\
+                   <label class=\"lsd-tier-open\" for=\"lsd-nav-2\"><svg ";
+        assert!(html.contains(row), "{html}");
+        let (_, tier) = html.split_once(row).unwrap();
+        let (_, tier) = tier
+            .split_once("<div class=\"lsd-tier\">\n<div class=\"lsd-tier-bar\">")
+            .unwrap();
+        assert!(
+            tier.starts_with("<label class=\"lsd-tier-back\" for=\"lsd-nav-2\"><svg "),
+            "{tier}"
+        );
+        let (bar, _) = tier.split_once("</div>").unwrap();
+        assert!(
+            bar.ends_with("</label><a href=\"deep/index.html\">Deep</a>"),
+            "{bar}"
+        );
+        // A group: no link, its title in the labels.
+        assert!(
+            html.contains(
+                "<li class=\"lsd-nav-section\"><input class=\"lsd-tier-toggle\" type=\"checkbox\" \
+                 id=\"lsd-nav-3\" autocomplete=\"off\" aria-label=\"Pages in Reference\">\
+                 <label class=\"lsd-tier-open lsd-tier-row\" for=\"lsd-nav-3\">\
+                 <span>Reference</span><svg "
+            ),
+            "{html}"
+        );
+        let (_, tier) = html
+            .split_once("<label class=\"lsd-tier-back\" for=\"lsd-nav-3\">")
+            .unwrap();
+        let (back, _) = tier.split_once("</label></div>").unwrap();
+        assert!(back.ends_with("<span>Reference</span>"), "{back}");
+    }
+
+    #[test]
+    fn the_menu_opens_at_the_current_page() {
+        for (source, open) in [
+            ("index.md", &[][..]),
+            ("guide/install.md", &["lsd-nav-1"]),
+            ("guide/index.md", &["lsd-nav-1"]),
+            ("guide/deep/down.md", &["lsd-nav-1", "lsd-nav-2"]),
+            ("cli.md", &["lsd-nav-3"]),
+            ("genindex.md", &[]),
+        ] {
+            let html = render_default(serde_json::json!({}), &menu_doc(source, "T")).unwrap();
+            assert_eq!(open_tiers(&html), open, "{source}: {html}");
+        }
+    }
+
+    #[test]
+    fn the_contents_can_be_opened_from_every_page() {
+        let button = "<input class=\"lsd-tier-toggle\" type=\"checkbox\" id=\"lsd-contents\" \
+                      autocomplete=\"off\" aria-label=\"On this page\">\
+                      <label class=\"lsd-tier-open";
+        for integrate in [false, true] {
+            let render = |source: &str| {
+                render_default(
+                    serde_json::json!({"toc_integrate": integrate}),
+                    &menu_doc(source, "T"),
+                )
+                .unwrap()
+            };
+            // In the page's row.
+            let html = render("guide/install.md");
+            assert!(
+                html.contains(&format!("aria-current=\"page\">Install</a>{button}\" for")),
+                "{html}"
+            );
+            // At the end of the bar of a landing page's tier.
+            let html = render("guide/index.md");
+            let (before, after) = html.split_once(button).unwrap();
+            let (_, bar) = before.rsplit_once("<div class=\"lsd-tier-bar\">").unwrap();
+            assert!(bar.contains("aria-current=\"page\""), "{html}");
+            assert!(after[after.find("</label>").unwrap()..].starts_with("</label></div>"));
+            // In a row of its own.
+            let html = render("genindex.md");
+            assert!(
+                html.contains(&format!(
+                    "<li class=\"lsd-nav-page\">{button} lsd-tier-row\" \
+                     for=\"lsd-contents\"><span>T</span>"
+                )),
+                "{html}"
+            );
+        }
+        // A page without contents has none.
+        let mut page = menu_doc("genindex.md", "T");
+        page.metadata.remove("toc");
+        for page in [page, {
+            let mut page = menu_doc("guide/install.md", "T");
+            page.metadata.insert("toc".into(), serde_json::json!([]));
+            page
+        }] {
+            let html = render_default(serde_json::json!({"toc_integrate": true}), &page).unwrap();
+            assert!(
+                !html.contains("lsd-contents") && !html.contains("lsd-nav-page"),
+                "{html}"
+            );
+        }
+    }
+
+    #[test]
+    fn members_have_tiers() {
+        let html =
+            render_default(serde_json::json!({}), &menu_doc("guide/install.md", "T")).unwrap();
+        // C holds a class, which holds a method. A holds a heading.
+        for (id, name) in [("lsd-toc-1", "C"), ("lsd-toc-2", "K")] {
+            assert!(
+                html.contains(&format!(
+                    "<input class=\"lsd-tier-toggle\" type=\"checkbox\" id=\"{id}\" \
+                     autocomplete=\"off\" aria-label=\"Members of {name}\">"
+                )),
+                "{html}"
+            );
+            assert!(
+                html.contains(&format!("<label class=\"lsd-tier-back\" for=\"{id}\">")),
+                "{html}"
+            );
+        }
+        assert!(!html.contains("lsd-toc-3"), "{html}");
+        assert!(!html.contains("Members of A"), "{html}");
+        // The page's only entry holds the list of the first tier.
+        let mut page = menu_doc("guide/install.md", "T");
+        page.metadata.insert(
+            "toc".into(),
+            serde_json::json!([{"id": "m", "title": "m", "kind": "module", "children": [
+                {"id": "K", "title": "K", "kind": "class", "children": [
+                    {"id": "f", "title": "f", "kind": "method", "children": []},
+                ]},
+            ]}]),
+        );
+        let html = render_default(serde_json::json!({}), &page).unwrap();
+        assert!(html.contains("aria-label=\"Members of K\""), "{html}");
+        assert!(!html.contains("aria-label=\"Members of m\""), "{html}");
+    }
+
+    #[test]
+    fn names_of_tiers_are_escaped() {
+        let html =
+            render_default(serde_json::json!({}), &menu_doc("guide/install.md", "T")).unwrap();
+        let title = "Guide &lt;b&gt; &amp; &quot;c&quot; {title}";
+        assert!(
+            html.contains(&format!("aria-label=\"Pages in {title}\"")),
+            "{html}"
+        );
+        assert!(html.contains(&format!(">{title}</a>")), "{html}");
+        assert!(!html.contains("Guide <b>"), "{html}");
     }
 
     #[test]

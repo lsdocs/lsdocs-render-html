@@ -1,0 +1,16 @@
+{#- What makes a list a tier of the menu (theme.css, below 76.25em): a
+    checkbox that shows it, the button that opens it, and in its bar the
+    arrow that goes back, both labels of the checkbox. The checkbox comes
+    before both, and names what the tier holds. -#}
+{%- import "partials/icons.html" as icons -%}
+{%- macro toggle(id, name, open=false) -%}
+<input class="lsd-tier-toggle" type="checkbox" id="{{ id }}" autocomplete="off" aria-label="{{ name }}"{% if open %} checked{% endif %}>
+{%- endmacro -%}
+{#- With a title, the button is the whole row. -#}
+{%- macro opener(id, icon, title="") -%}
+<label class="lsd-tier-open{% if title %} lsd-tier-row{% endif %}" for="{{ id }}">{% if title %}<span>{{ title }}</span>{% endif %}{{ icons.icon(icon) }}</label>
+{%- endmacro -%}
+{#- With a title, the whole bar goes back. -#}
+{%- macro back(id, title="") -%}
+<label class="lsd-tier-back" for="{{ id }}">{{ icons.icon("back") }}{% if title %}<span>{{ title }}</span>{% endif %}</label>
+{%- endmacro -%}

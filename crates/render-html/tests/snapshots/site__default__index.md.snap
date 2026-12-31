@@ -32,18 +32,28 @@ expression: html
 <label class="lsd-overlay" for="lsd-drawer" aria-hidden="true"></label>
 <div class="lsd-drawer">
 <nav class="lsd-nav" aria-label="Site">
-<p class="lsd-nav-title">Test site</p>
+<p class="lsd-nav-title lsd-tier-bar">Test site</p>
 <ul>
-<li><a href="index.html" aria-current="page">Test site</a></li>
-<li class="lsd-nav-section"><span>Guide</span>
+<li><a href="index.html" aria-current="page">Test site</a><input class="lsd-tier-toggle" type="checkbox" id="lsd-contents" autocomplete="off" aria-label="On this page"><label class="lsd-tier-open" for="lsd-contents"><svg class="lsd-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg></label></li>
+<li class="lsd-nav-section"><input class="lsd-tier-toggle" type="checkbox" id="lsd-nav-1" autocomplete="off" aria-label="Pages in Guide"><label class="lsd-tier-open lsd-tier-row" for="lsd-nav-1"><span>Guide</span><svg class="lsd-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></label>
+<div class="lsd-tier">
+<div class="lsd-tier-bar"><label class="lsd-tier-back" for="lsd-nav-1"><svg class="lsd-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H5M11 5l-7 7 7 7"/></svg><span>Guide</span></label></div>
 <ul>
 <li><a href="guide/setup.html">Setup</a></li>
-</ul></li>
+</ul>
+</div></li>
+<li class="lsd-nav-section"><a href="api.html">API</a><input class="lsd-tier-toggle" type="checkbox" id="lsd-nav-2" autocomplete="off" aria-label="Pages in API"><label class="lsd-tier-open" for="lsd-nav-2"><svg class="lsd-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></label>
+<div class="lsd-tier">
+<div class="lsd-tier-bar"><label class="lsd-tier-back" for="lsd-nav-2"><svg class="lsd-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H5M11 5l-7 7 7 7"/></svg></label><a href="api.html">API</a></div>
+<ul>
+<li><a href="more.html">More</a></li>
+</ul>
+</div></li>
 </ul>
 </nav>
 <lsd-toc>
 <nav class="lsd-toc-sidebar" aria-label="On this page">
-<p class="lsd-toc-title">On this page</p>
+<p class="lsd-toc-title lsd-tier-bar"><label class="lsd-tier-back" for="lsd-contents"><svg class="lsd-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H5M11 5l-7 7 7 7"/></svg><span>On this page</span></label></p>
 <ul>
 <li><a href="#code">Code</a>
 <ul>

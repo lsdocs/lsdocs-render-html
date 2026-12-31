@@ -1,13 +1,46 @@
+{#- The navigation: a list, and in the menu a tier for each section. A
+    section with a page links to it; one without (a group, or a directory
+    without an `index`) is a title. The page's contents have a button at
+    the current page, and with `toc_integrate` they are here too. -#}
+{%- import "partials/tier.html" as tier -%}
+{%- set count = namespace(n=0) -%}
 <nav class="lsd-nav" aria-label="{{ t.site }}">
-<p class="lsd-nav-title">{{ site.title or t.home }}</p>
+<p class="lsd-nav-title lsd-tier-bar">{{ site.title or t.home }}</p>
 <ul>
+{%- if page.toc and not in_nav %}
+<li class="lsd-nav-page">{{ tier.toggle("lsd-contents", t.toc) }}{{ tier.opener("lsd-contents", "list", page.title) }}
+{%- if integrated %}
+{% include "partials/toc.html" %}
+{%- endif %}</li>
+{%- endif %}
 {%- for item in page.nav["items"] recursive %}
 <li{% if item.children %} class="lsd-nav-section"{% endif %}>
 {%- if item.source %}<a href="{{ item.source | page_url }}"{% if item.current %} aria-current="page"{% endif %}>{{ item.title }}</a>
-{%- else %}<span>{{ item.title }}</span>{% endif %}
+{%- elif not item.children %}<span>{{ item.title }}</span>
+{%- endif %}
+{%- set contents = item.current and page.toc %}
 {%- if item.children %}
+{%- set count.n = count.n + 1 %}
+{%- set id = "lsd-nav-" ~ count.n %}
+{{- tier.toggle(id, t.pages_in | replace("{title}", item.title), item.open) }}
+{{- tier.opener(id, "chevron", "" if item.source else item.title) }}
+<div class="lsd-tier">
+<div class="lsd-tier-bar">
+{%- if item.source %}{{ tier.back(id) }}<a href="{{ item.source | page_url }}"{% if item.current %} aria-current="page"{% endif %}>{{ item.title }}</a>
+{%- else %}{{ tier.back(id, item.title) }}
+{%- endif %}
+{%- if contents %}{{ tier.toggle("lsd-contents", t.toc) }}{{ tier.opener("lsd-contents", "list") }}{% endif %}</div>
+{%- if contents and integrated %}
+{% include "partials/toc.html" %}
+{%- endif %}
 <ul>{{ loop(item.children) }}
 </ul>
+</div>
+{%- elif contents %}
+{{- tier.toggle("lsd-contents", t.toc) }}{{ tier.opener("lsd-contents", "list") }}
+{%- if integrated %}
+{% include "partials/toc.html" %}
+{%- endif %}
 {%- endif %}</li>
 {%- endfor %}
 </ul>

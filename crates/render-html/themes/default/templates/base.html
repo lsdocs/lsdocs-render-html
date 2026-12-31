@@ -30,6 +30,8 @@
     "menu": "Navigation",
     "site": "Site",
     "toc": "On this page",
+    "pages_in": "Pages in {title}",
+    "members_of": "Members of {title}",
     "pages": "Pages",
     "previous": "Previous",
     "next": "Next",
@@ -91,13 +93,18 @@
 <body>
 <a class="lsd-skip" href="#lsd-content">{{ t.skip }}</a>
 {%- set drawer = page.nav or page.toc %}
+{#- For partials/nav.html and toc.html: the title of the page's contents,
+    whether the navigation has the page, and whether it has the contents. #}
+{%- set toc_title = page.title if theme.toc_title_is_page_title else t.toc %}
+{%- set in_nav = page.nav and (page.nav["items"] | selectattr("current") or page.nav["items"] | selectattr("open")) %}
+{%- set integrated = theme.toc_integrate and page.nav and page.toc %}
 {%- if drawer %}
 <input class="lsd-drawer-toggle" type="checkbox" id="lsd-drawer" aria-label="{{ t.menu }}">
 {%- endif %}
 {%- block header %}
 {% include "partials/header.html" %}
 {%- endblock %}
-<div class="lsd-layout">
+<div class="lsd-layout{% if integrated %} lsd-toc-integrated{% endif %}">
 {%- if drawer %}
 <label class="lsd-overlay" for="lsd-drawer" aria-hidden="true"></label>
 <div class="lsd-drawer">
@@ -108,7 +115,7 @@
 {%- endif %}
 {%- endblock %}
 {%- block toc %}
-{%- if page.toc %}
+{%- if page.toc and not integrated %}
 {% include "partials/toc.html" %}
 {%- endif %}
 {%- endblock %}
