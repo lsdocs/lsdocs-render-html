@@ -15,6 +15,7 @@ use crate::{Json, PLUGIN_CSS, Theme};
 use reference::Reference;
 use source::{Font, Fontsource};
 
+pub mod command;
 pub mod reference;
 pub mod source;
 pub mod stylesheet;

@@ -123,7 +123,8 @@
 //! theme may ship fonts in `assets/fonts/<id>@<version>/` (`<id>.css`, its
 //! files and `LICENSE`); they are written only if a setting names them.
 //! Other fonts of Fontsource are downloaded once, to
-//! `.lsdocs-cache/fonts/`.
+//! `.lsdocs-cache/fonts/`. The command `lsdocs fonts` lists the fonts, and
+//! `lsdocs fonts update` writes the newest versions into the settings.
 //!
 //! Other plugins add stylesheets and scripts to every page by writing the
 //! collection [`HTML_ASSETS`] (`html-assets`, entries
@@ -152,7 +153,7 @@
 //! `html-drawn-files`, and writing the host's `files` collection.
 
 use std::collections::{BTreeSet, HashMap};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
 use lsdocs_plugin_sdk::config::{Kind, recommended, settings_toml_keys};
@@ -281,7 +282,32 @@ pub fn plugin() -> Plugin {
                 .formats(&["html"]),
             Files { html },
         )
+        .command(
+            "fonts",
+            "List the site's fonts, or update their versions",
+            fonts_command,
+        )
         .cache_key(cache_key)
+}
+
+/// The command `fonts` (see [`fonts::command`]).
+fn fonts_command(args: Vec<String>, _cwd: PathBuf, ctx: &Context) -> i32 {
+    let root = ctx.project().root.as_deref().unwrap_or_default();
+    let net = fonts::source::Online::new(Path::new(root));
+    let file = settings_file(ctx.config());
+    let result = load_theme(ctx.settings(), ctx.project())
+        .map_err(|e| format!("{file}: {e}"))
+        .and_then(|theme| fonts::command::run(&args, &theme, Path::new(&file), &net));
+    match result {
+        Ok((text, code)) => {
+            print!("{text}");
+            code
+        }
+        Err(error) => {
+            eprintln!("error: {error}");
+            1
+        }
+    }
 }
 
 /// The cache key: a digest of the theme with its overrides, since pages
@@ -913,7 +939,6 @@ mod tests {
     use lsdocs_plugin_sdk::protocol::{
         CollectionParams, Entry, FormatInfo, HookProjectParams, HookProjectResult, InitializeParams,
     };
-    use std::path::PathBuf;
 
     fn site() -> SiteInfo {
         SiteInfo {
