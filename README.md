@@ -72,6 +72,8 @@ Items marked `[ ]` under TODO are also limitations until done.
   and `content` (plain). A `custom` node with neither `content` nor
   children is an empty element and a warning, unless a plugin or the theme
   (`templates/nodes/KIND.html`) draws it.
+- As with an image, a line can break between an icon and the punctuation
+  after it.
 - Printed, an admonition that folds is open in browsers with
   `::details-content`; in others it prints as the reader left it.
 - Links in a code block (its `children`) are put into its highlighted
