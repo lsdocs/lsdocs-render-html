@@ -1,0 +1,14 @@
+---
+source: crates/render-html/tests/site.rs
+expression: "serde_json::to_string_pretty(&entry).unwrap()"
+---
+{
+  "title": " Drawn",
+  "sections": [
+    {
+      "id": "drawn",
+      "title": "Drawn",
+      "text": "Outer. Set up With . fn new() -> Vec<&str> cell Out fn new() -> Vec<&str>"
+    }
+  ]
+}

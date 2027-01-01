@@ -12,7 +12,8 @@ use std::path::{Path, PathBuf};
 
 use lsdocs_plugin_sdk::doctree::{
     Admonition, CodeBlock, Collapsible, Custom, DefinitionDescription, DefinitionList,
-    DefinitionTerm, Document, Heading, Link, Node, ObjectTarget, Paragraph, Section, Strong, text,
+    DefinitionTerm, Document, Heading, Link, List, ListItem, Node, ObjectTarget, Paragraph,
+    Section, Strong, Table, TableCell, TableRow, text,
 };
 use lsdocs_plugin_sdk::protocol::SiteInfo;
 use lsdocs_render_html::{Options, Prepared, render_page, theme};
@@ -117,7 +118,160 @@ fn pages() -> Vec<Document> {
         .insert("nav".into(), nav("guide/setup.md", Some("index.md"), None));
     let mut api = api_page();
     api.metadata.insert("nav".into(), nav("api.md", None, None));
-    vec![index, setup, api]
+    vec![index, setup, api, drawn_page()]
+}
+
+/// A page of nodes that plugins draw, in each other and in other nodes.
+fn drawn_page() -> Document {
+    let set = |children| custom("tab-set", json!({}), children);
+    let tab = |label: &str, children| custom("tab-item", json!({"label": label}), children);
+    let button = |attrs: Value, url: &str, label: &str| {
+        custom(
+            "button",
+            attrs,
+            vec![Node::Link(Link {
+                url: url.into(),
+                children: vec![text(label)],
+                ..Link::default()
+            })],
+        )
+    };
+    let icon = |attrs: Value| {
+        let mut all =
+            json!({"name": "material/library", "variable": "--lsd-ii-library", "ratio": 1.25});
+        for (key, value) in attrs.as_object().unwrap() {
+            all[key] = value.clone();
+        }
+        custom("icon", all, Vec::new())
+    };
+    let code = highlighted(
+        "rust",
+        json!([
+            ["storage.type", ["fn"]],
+            " ",
+            ["entity.name.function", ["new"]],
+            "() -> ",
+            [
+                "support",
+                [
+                    "Vec",
+                    ["punctuation", ["<"]],
+                    "&str",
+                    ["punctuation", [">"]]
+                ]
+            ],
+            "\n",
+        ]),
+        CodeBlock {
+            language: Some("rust".into()),
+            value: "fn new() -> Vec<&str>\n".into(),
+            children: vec![
+                text("fn new() -> "),
+                Node::Link(Link {
+                    url: "api.md#vec".into(),
+                    children: vec![text("Vec<&str>")],
+                    ..Link::default()
+                }),
+                text("\n"),
+            ],
+            ..CodeBlock::default()
+        },
+    );
+    let list = Node::List(List {
+        children: vec![
+            Node::ListItem(ListItem {
+                children: vec![button(
+                    json!({"color": "primary"}),
+                    "guide/setup.md",
+                    "Set up",
+                )],
+                ..ListItem::default()
+            }),
+            Node::ListItem(ListItem {
+                children: vec![paragraph(vec![
+                    text("With "),
+                    icon(json!({"title": "A \"library\""})),
+                    text("."),
+                ])],
+                ..ListItem::default()
+            }),
+        ],
+        ..List::default()
+    });
+    let table = Node::Table(Table {
+        children: vec![Node::TableRow(TableRow {
+            children: vec![
+                Node::TableCell(TableCell {
+                    children: vec![text("cell")],
+                    ..TableCell::default()
+                }),
+                Node::TableCell(TableCell {
+                    children: vec![button(
+                        json!({"align": "center", "outline": true, "expand": true}),
+                        "https://example.com/a.md?b&c",
+                        "Out",
+                    )],
+                    ..TableCell::default()
+                }),
+            ],
+            ..TableRow::default()
+        })],
+        ..Table::default()
+    });
+    let signature = custom(
+        "api-signature",
+        json!({"names": [[3, 6]]}),
+        vec![code.clone()],
+    );
+    let mut doc = Document::new("drawn.md");
+    doc.children = vec![Node::Section(Section {
+        id: Some("drawn".into()),
+        children: vec![
+            Node::Heading(Heading {
+                level: 1,
+                children: vec![icon(json!({"title": "Library"})), text(" Drawn")],
+                ..Heading::default()
+            }),
+            set(vec![
+                tab(
+                    "Out & in",
+                    vec![
+                        paragraph(vec![text("Outer.")]),
+                        set(vec![tab("In", vec![list, code])]),
+                    ],
+                ),
+                tab("Table", vec![table]),
+            ]),
+            signature,
+        ],
+        ..Section::default()
+    })];
+    doc
+}
+
+/// Code as transform-highlight leaves it.
+fn highlighted(language: &str, tokens: Value, code: CodeBlock) -> Node {
+    fn html(tokens: &Value, out: &mut String) {
+        for token in tokens.as_array().unwrap() {
+            match token {
+                Value::String(text) => out.push_str(&lsdocs_render_html::escape(text)),
+                token => {
+                    let scope = token[0].as_str().unwrap().replace('.', " hl-");
+                    out.push_str(&format!("<span class=\"hl-{scope}\">"));
+                    html(&token[1], out);
+                    out.push_str("</span>");
+                }
+            }
+        }
+    }
+    let mut out = format!("<pre class=\"highlight\"><code class=\"language-{language}\">");
+    html(&tokens, &mut out);
+    out.push_str("</code></pre>\n");
+    custom(
+        "highlight",
+        json!({"language": language, "html": out}),
+        vec![Node::CodeBlock(code)],
+    )
 }
 
 fn custom(kind: &str, attrs: Value, children: Vec<Node>) -> Node {
@@ -145,16 +299,10 @@ fn strong(value: &str) -> Node {
 
 /// An API item as the API documentation framework writes it, with the code
 /// of its signature highlighted (by transform-highlight).
-fn api_item(kind: &str, name: &str, code: CodeBlock, html: &str, body: Vec<Node>) -> Node {
+fn api_item(kind: &str, name: &str, code: CodeBlock, tokens: Value, body: Vec<Node>) -> Node {
     let own = name.rsplit('.').next().unwrap();
     let at = code.value.find(own).unwrap();
-    let html =
-        format!("<pre class=\"highlight\"><code class=\"language-python\">{html}</code></pre>\n");
-    let code = custom(
-        "highlight",
-        json!({"language": "python", "html": html}),
-        vec![Node::CodeBlock(code)],
-    );
+    let code = highlighted("python", tokens, code);
     let path: Vec<&str> = name.split('.').collect();
     custom(
         "api-item",
@@ -226,10 +374,15 @@ fn api_page() -> Document {
                 text(") -> float"),
             ],
         ),
-        "<span class=\"hl-storage\">def</span> \
-         <span class=\"hl-entity hl-name\">distance</span>\
-         (<span class=\"hl-variable hl-parameter\">other</span>: Point) -&gt; \
-         <span class=\"hl-support\">float</span>",
+        json!([
+            ["storage", ["def"]],
+            " ",
+            ["entity.name", ["distance"]],
+            "(",
+            ["variable.parameter", ["other"]],
+            ": Point) -> ",
+            ["support", ["float"]],
+        ]),
         vec![
             paragraph(vec![text("How far another point is.")]),
             field(
@@ -245,21 +398,33 @@ fn api_page() -> Document {
         "method",
         "geo.Point.norm",
         python("def norm() -> float", Vec::new()),
-        "<span class=\"hl-storage\">def</span> \
-         <span class=\"hl-entity hl-name\">norm</span>() -&gt; \
-         <span class=\"hl-support\">float</span>",
+        json!([
+            ["storage", ["def"]],
+            " ",
+            ["entity.name", ["norm"]],
+            "() -> ",
+            ["support", ["float"]],
+        ]),
         vec![paragraph(vec![text("How far it is from the origin.")])],
     );
     let class = api_item(
         "class",
         "geo.Point",
         python("class Point(x: float, y: float)", Vec::new()),
-        "<span class=\"hl-storage\">class</span> \
-         <span class=\"hl-entity hl-name\">Point</span>\
-         (<span class=\"hl-variable hl-parameter\">x</span>: \
-         <span class=\"hl-support\">float</span>, \
-         <span class=\"hl-variable hl-parameter\">y</span>: \
-         <span class=\"hl-support\">float</span>)",
+        json!([
+            ["storage", ["class"]],
+            " ",
+            ["entity.name", ["Point"]],
+            "(",
+            ["variable.parameter", ["x"]],
+            ": ",
+            ["support", ["float"]],
+            ", ",
+            ["variable.parameter", ["y"]],
+            ": ",
+            ["support", ["float"]],
+            ")",
+        ]),
         vec![
             paragraph(vec![text("A point in the plane.")]),
             distance,
@@ -329,4 +494,10 @@ fn renders_the_test_site() {
             insta::assert_snapshot!(format!("{theme_name}__{name}"), html);
         }
     }
+}
+
+#[test]
+fn search_entry_of_a_drawn_page() {
+    let entry = lsdocs_render_html::search::entry(&drawn_page());
+    insta::assert_snapshot!(serde_json::to_string_pretty(&entry).unwrap());
 }
