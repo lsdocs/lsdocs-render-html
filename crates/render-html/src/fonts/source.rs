@@ -351,14 +351,15 @@ impl Fontsource for Online {
     }
 }
 
-/// An error of the library, with its causes.
+/// An error of the library, with its first cause. Those between repeat the
+/// address.
 fn failure(error: FontSourceError) -> Failure {
-    let mut message = error.to_string();
-    let mut source = std::error::Error::source(&error);
-    while let Some(error) = source {
-        message.push_str(&format!(": {error}"));
-        source = error.source();
-    }
+    let first = std::error::Error::source(&error);
+    let first = std::iter::successors(first, |error| error.source()).last();
+    let message = match first {
+        Some(first) => format!("{error}: {first}"),
+        None => error.to_string(),
+    };
     match error {
         FontSourceError::FontFamilyNotFound { .. } | FontSourceError::VersionNotFound { .. } => {
             Failure::Missing(message)
