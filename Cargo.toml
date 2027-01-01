@@ -15,6 +15,8 @@ repository = "https://github.com/lsdocs/lsdocs-render-html"
 [workspace.dependencies]
 lsdocs-icons = { git = "https://github.com/lsdocs/lsdocs-extras", branch = "main", version = "0.1.0" }
 lsdocs-plugin-sdk = { git = "https://github.com/lsdocs/lsdocs-plugin-sdk", branch = "main", version = "0.1.0" }
+# For the tests: it draws the nodes of the test site (tests/site.rs).
+lsdocs-extras-plugin = { git = "https://github.com/lsdocs/lsdocs-extras", branch = "main", version = "0.1.0" }
 # For the snapshot test (tests/site.rs).
 lsdocs-parser-markdown = { git = "https://github.com/lsdocs/lsdocs-markdown", branch = "main", version = "0.1.0", default-features = false, features = ["myst"] }
 

@@ -6,16 +6,20 @@
 //! HTML attribute), and `docs/content/reference/html-markup.md` lists
 //! them. Change them with care.
 
+use std::cell::RefCell;
+use std::collections::BTreeSet;
 use std::ops::Range;
 
 use lsdocs_plugin_sdk::doctree::{
     Admonition, Align, Caption, CodeBlock, Collapsible, Custom, Document, Heading, ImageAlign,
-    Link, LinkTarget, Node,
+    Link, Node,
 };
-use lsdocs_plugin_sdk::relative_path;
+use lsdocs_plugin_sdk::html::{escape, link_href};
+use minijinja::value::Serde;
+use minijinja::{Environment, Template, Value, context};
 
 use crate::Options;
-use crate::code::{Mark, mark, text as text_of};
+use crate::code::{self, Mark, mark, text as text_of};
 
 /// Elements a block `custom` node may ask for with `html_tag`. A `pre`
 /// keeps its content's spaces and newlines; for text drawn like a code
@@ -31,58 +35,98 @@ const INLINE_TAGS: &[&str] = &[
     "sub", "sup", "var",
 ];
 
-/// Renders the document's nodes, without a page around them.
+/// The kinds without children that are no mistake: a table of contents
+/// of a page without headings.
+const MAY_BE_EMPTY: &[&str] = &["toc"];
+
+/// Renders the document's nodes, without a page around them, and without
+/// a theme's templates for nodes.
 pub fn body(doc: &Document, options: &Options) -> String {
-    let page = Page {
-        options,
-        source: &doc.source,
-    };
+    let page = Page::new(doc, options, None);
     let mut out = String::new();
     children(&page, &doc.children, &mut out);
     out
 }
 
-/// What rendering a node needs besides the node: the options and the
-/// source path of the page it is on.
-struct Page<'a> {
-    options: &'a Options,
-    source: &'a str,
-}
-
-/// Where a document's HTML is written, relative to the output directory:
-/// its source path with the extension replaced by `html`.
-pub fn output_path(source: &str) -> String {
-    match source.rsplit_once('.') {
-        Some((stem, _)) if !stem.is_empty() && !stem.ends_with('/') => format!("{stem}.html"),
-        _ => format!("{source}.html"),
+/// [`body`] with the templates for nodes that `env` has
+/// (`nodes/<kind>.html`), and the kinds of the nodes of which nothing
+/// shows, as no plugin draws them and they have no children.
+pub(crate) fn body_with(
+    doc: &Document,
+    options: &Options,
+    env: &Environment<'_>,
+) -> Result<(String, BTreeSet<String>), minijinja::Error> {
+    let page = Page::new(doc, options, Some(env));
+    let mut out = String::new();
+    children(&page, &doc.children, &mut out);
+    match page.error.into_inner() {
+        Some(error) => Err(error),
+        None => Ok((out, page.lost.into_inner())),
     }
 }
 
-/// The `href` of a link on the page `from`: built from its target if it has
-/// a resolved one, else its URL (with links to `.md` files rewritten).
-pub fn link_href(from: &str, link: &Link) -> String {
-    match &link.target {
-        // An external destination, e.g. from a resolver.
-        Some(LinkTarget { url: Some(url), .. }) => url.clone(),
-        Some(LinkTarget {
-            document,
-            anchor,
-            label: None,
-            url: None,
-        }) if document.is_some() || anchor.is_some() => {
-            let mut href = match document {
-                Some(document) if document != from || anchor.is_none() => {
-                    relative_path(from, &output_path(document))
-                }
-                _ => String::new(),
-            };
-            if let Some(anchor) = anchor {
-                href.push('#');
-                href.push_str(anchor);
-            }
-            href
+/// The template that draws the nodes of `kind` (without `custom:`).
+pub(crate) fn node_template(kind: &str) -> String {
+    format!("nodes/{kind}.html")
+}
+
+/// What rendering a node needs besides the node.
+struct Page<'a> {
+    options: &'a Options,
+    /// The source path of the page.
+    source: &'a str,
+    /// The theme's templates.
+    env: Option<&'a Environment<'a>>,
+    /// The first error of a node's template.
+    error: RefCell<Option<minijinja::Error>>,
+    /// See [`body_with`].
+    lost: RefCell<BTreeSet<String>>,
+}
+
+impl<'a> Page<'a> {
+    fn new(doc: &'a Document, options: &'a Options, env: Option<&'a Environment<'a>>) -> Self {
+        Self {
+            options,
+            source: &doc.source,
+            env,
+            error: RefCell::default(),
+            lost: RefCell::default(),
         }
-        _ => rewrite_link(&link.url),
+    }
+
+    fn template(&self, kind: &str) -> Option<Template<'_, '_>> {
+        self.env?.get_template(&node_template(kind)).ok()
+    }
+
+    /// Writes `n` with the theme's template for its kind, if it has one.
+    fn draw(&self, n: &Custom, out: &mut String) -> bool {
+        let Some(template) = self.template(&n.kind) else {
+            return false;
+        };
+        let mut content = String::new();
+        children(self, &n.children, &mut content);
+        let html = template.render(context! {
+            attrs => Value::from(Serde(&n.attrs)),
+            content => Value::from_safe_string(content),
+            page => context! { source => self.source },
+        });
+        match html {
+            Ok(html) => out.push_str(&html),
+            Err(error) => {
+                self.error.borrow_mut().get_or_insert(error);
+            }
+        }
+        true
+    }
+
+    /// Notes `n` if nothing of it shows.
+    fn note_lost(&self, n: &Custom) {
+        if n.children.is_empty()
+            && !n.attrs.contains_key("html_tag")
+            && !MAY_BE_EMPTY.contains(&n.kind.as_str())
+        {
+            self.lost.borrow_mut().insert(n.kind.clone());
+        }
     }
 }
 
@@ -101,48 +145,6 @@ fn capitalize(s: &str) -> String {
         Some(first) => first.to_uppercase().chain(chars).collect(),
         None => String::new(),
     }
-}
-
-/// Escapes text for HTML content and attribute values.
-pub fn escape(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    for c in s.chars() {
-        match c {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '"' => out.push_str("&quot;"),
-            '\'' => out.push_str("&#39;"),
-            c => out.push(c),
-        }
-    }
-    out
-}
-
-/// Rewrites a relative link to a Markdown page so it points at the page's
-/// HTML output. Absolute URLs, fragments and other files are unchanged.
-pub fn rewrite_link(url: &str) -> String {
-    let is_external = url.starts_with("//")
-        || url.starts_with('#')
-        || url.split_once(':').is_some_and(|(scheme, _)| {
-            !scheme.is_empty()
-                && scheme
-                    .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c))
-        });
-    if is_external {
-        return url.to_owned();
-    }
-    let split = url.find(['#', '?']).unwrap_or(url.len());
-    let (path, rest) = url.split_at(split);
-    for ext in [".md", ".markdown"] {
-        if let Some(stem) = path.strip_suffix(ext)
-            && !stem.is_empty()
-        {
-            return format!("{stem}.html{rest}");
-        }
-    }
-    url.to_owned()
 }
 
 fn children(opts: &Page<'_>, nodes: &[Node], out: &mut String) {
@@ -232,7 +234,7 @@ fn is_code(node: &Node) -> bool {
     match node {
         Node::CodeBlock(_) => true,
         Node::Custom(n) => {
-            n.kind == "highlight" && n.attrs.get("html").is_some_and(|h| h.is_string())
+            n.kind == "highlight" && n.attrs.get("tokens").is_some_and(|t| t.is_array())
         }
         _ => false,
     }
@@ -368,7 +370,7 @@ fn code_html(opts: &Page<'_>, code: &Node, names: &[Range<usize>], out: &mut Str
         .map(|l| format!(" class=\"language-{}\"", escape(l)))
         .unwrap_or_default();
     let html = match (html, block) {
-        (Some(html), _) => html.trim_end_matches('\n').to_owned(),
+        (Some(html), _) => html,
         (None, Some(block)) => {
             format!("<pre><code{class}>{}</code></pre>", escape(&block.value))
         }
@@ -412,7 +414,7 @@ struct Code<'a> {
     block: Option<&'a CodeBlock>,
     language: Option<&'a str>,
     /// Its highlighted HTML, as `<pre><code>`.
-    html: Option<&'a str>,
+    html: Option<String>,
 }
 
 impl<'a> Code<'a> {
@@ -428,13 +430,14 @@ impl<'a> Code<'a> {
             ),
             _ => (None, None),
         };
-        let attr = |key: &str| attrs?.get(key)?.as_str();
+        let own = attrs.and_then(|a| a.get("language")?.as_str());
+        let language = block.and_then(|b| b.language.as_deref()).or(own);
         Code {
             block,
-            language: block
-                .and_then(|b| b.language.as_deref())
-                .or_else(|| attr("language")),
-            html: attr("html"),
+            language,
+            html: attrs
+                .and_then(|a| a.get("tokens"))
+                .and_then(|tokens| code::html(tokens, own.or(language))),
         }
     }
 }
@@ -699,29 +702,13 @@ fn render(opts: &Page<'_>, node: &Node, out: &mut String) {
         // Left by every resolver (the host normally unwraps these and
         // reports them): its text, unlinked.
         Node::PendingReference(n) => children(opts, &n.children, out),
-        // Highlighted code from `transform-highlight`: its HTML as is.
+        // The theme's own template goes before everything else.
+        Node::Custom(n) if opts.draw(n, out) => {}
+        // Highlighted code from `transform-highlight`.
         Node::Custom(n)
-            if n.kind == "highlight" && n.attrs.get("html").is_some_and(|h| h.is_string()) =>
+            if n.kind == "highlight" && n.attrs.get("tokens").is_some_and(|t| t.is_array()) =>
         {
             code_figure(opts, None, node, None, out);
-        }
-        Node::Custom(n) if n.kind == "tab-set" => {
-            out.push_str("<lsd-tabs class=\"lsd-tabs\">\n");
-            children(opts, &n.children, out);
-            out.push_str("</lsd-tabs>\n");
-        }
-        Node::Custom(n) if n.kind == "tab-item" => {
-            let label = escape(
-                n.attrs
-                    .get("label")
-                    .and_then(serde_json::Value::as_str)
-                    .unwrap_or_default(),
-            );
-            out.push_str(&format!(
-                "<div class=\"lsd-tab\" data-label=\"{label}\" role=\"group\" aria-label=\"{label}\">\n"
-            ));
-            children(opts, &n.children, out);
-            out.push_str("</div>\n");
         }
         // An API item (from the API documentation framework) and its
         // parts.
@@ -739,60 +726,9 @@ fn render(opts: &Page<'_>, node: &Node, out: &mut String) {
             );
             wrap(opts, "div", &attrs, &n.children, out, true);
         }
-        // A button (the `extras` plugin's `button-link` / `button-ref`): a
-        // paragraph, aligned by `align`, whose links are `a.lsd-button`s
-        // with the color, `outline` and `expand` as data.
-        Node::Custom(n) if n.kind == "button" => {
-            let attr = |key: &str| n.attrs.get(key).and_then(serde_json::Value::as_str);
-            let flag = |key: &str| n.attrs.get(key) == Some(&serde_json::Value::Bool(true));
-            let mut row = String::from(" class=\"lsd-button-row\"");
-            if let Some(align) = attr("align") {
-                row.push_str(&format!(" data-align=\"{}\"", escape(align)));
-            }
-            let mut data = String::new();
-            if let Some(color) = attr("color") {
-                data.push_str(&format!(" data-color=\"{}\"", escape(color)));
-            }
-            for key in ["outline", "expand"] {
-                if flag(key) {
-                    data.push_str(&format!(" data-{key}"));
-                }
-            }
-            out.push_str(&format!("<p{row}>"));
-            for child in &n.children {
-                match child {
-                    Node::Link(link) => {
-                        let attrs =
-                            format!(" class=\"lsd-button\"{}{data}", link_attrs(opts, link));
-                        wrap(opts, "a", &attrs, &link.children, out, false);
-                    }
-                    other => render(opts, other, out),
-                }
-            }
-            out.push_str("</p>\n");
-        }
-        // An icon (the `extras` plugin's role `ii`), by the CSS variable
-        // that holds it.
-        Node::Custom(n)
-            if n.kind == "icon" && n.attrs.get("variable").is_some_and(|v| v.is_string()) =>
-        {
-            let attr = |key: &str| n.attrs.get(key).and_then(serde_json::Value::as_str);
-            let ratio = n.attrs.get("ratio").and_then(serde_json::Value::as_f64);
-            out.push_str(&format!(
-                "<span class=\"lsd-ii\" style=\"--lsd-ii: var({}); --lsd-ii-ratio: {}\"",
-                escape(attr("variable").unwrap_or_default()),
-                ratio.unwrap_or(1.0)
-            ));
-            match attr("title").map(escape) {
-                Some(title) => out.push_str(&format!(
-                    " role=\"img\" aria-label=\"{title}\" title=\"{title}\"></span>"
-                )),
-                // Decoration, which screen readers pass over.
-                None => out.push_str(" aria-hidden=\"true\"></span>"),
-            }
-        }
         // An inline custom node: a span, or one of a few inline elements.
         Node::Custom(n) if n.attrs.get("inline") == Some(&serde_json::Value::Bool(true)) => {
+            opts.note_lost(n);
             let tag = n
                 .attrs
                 .get("html_tag")
@@ -856,6 +792,7 @@ fn render(opts: &Page<'_>, node: &Node, out: &mut String) {
         Node::Role(n) if n.children.is_empty() => out.push_str(&escape(&n.text)),
         Node::Role(n) => children(opts, &n.children, out),
         Node::Custom(n) => {
+            opts.note_lost(n);
             let tag = n
                 .attrs
                 .get("html_tag")
@@ -1316,33 +1253,6 @@ mod tests {
     }
 
     #[test]
-    fn icons_in_text() {
-        let icon = |attrs| render_nodes(vec![custom("icon", attrs, Vec::new())]);
-        let variable = "--lsd-ii-material-library";
-        assert_eq!(
-            icon(
-                serde_json::json!({"name": "material/library", "variable": variable, "ratio": 1.0})
-            ),
-            "<span class=\"lsd-ii\" style=\"--lsd-ii: var(--lsd-ii-material-library); \
-             --lsd-ii-ratio: 1\" aria-hidden=\"true\"></span>"
-        );
-        assert_eq!(
-            icon(serde_json::json!({
-                "name": "a.svg", "variable": variable, "ratio": 1.25, "title": "The \"library\"",
-            })),
-            "<span class=\"lsd-ii\" style=\"--lsd-ii: var(--lsd-ii-material-library); \
-             --lsd-ii-ratio: 1.25\" role=\"img\" aria-label=\"The &quot;library&quot;\" \
-             title=\"The &quot;library&quot;\"></span>"
-        );
-        // No ratio: a square.
-        let html = icon(serde_json::json!({"variable": variable}));
-        assert!(html.contains("--lsd-ii-ratio: 1\""), "{html}");
-        // Another plugin's node of that kind.
-        let html = icon(serde_json::json!({"name": "x"}));
-        assert!(html.contains("<div class=\"lsd-icon\""), "{html}");
-    }
-
-    #[test]
     fn code_blocks_are_figures() {
         use lsdocs_plugin_sdk::doctree::CodeBlock;
         let html = render_nodes(vec![Node::CodeBlock(CodeBlock {
@@ -1456,36 +1366,6 @@ mod tests {
     }
 
     #[test]
-    fn tabs_are_an_element_of_labelled_panels() {
-        use lsdocs_plugin_sdk::doctree::Custom;
-        let item = |label: &str, body: &str| {
-            Node::Custom(Custom {
-                kind: "tab-item".into(),
-                attrs: [("label".to_owned(), serde_json::json!(label))].into(),
-                children: vec![Node::Paragraph(Paragraph {
-                    children: vec![text(body)],
-                    ..Paragraph::default()
-                })],
-                ..Custom::default()
-            })
-        };
-        let html = render_nodes(vec![Node::Custom(Custom {
-            kind: "tab-set".into(),
-            children: vec![item("Rust", "One"), item("C & C++", "Two")],
-            ..Custom::default()
-        })]);
-        assert_eq!(
-            html,
-            "<lsd-tabs class=\"lsd-tabs\">\n\
-             <div class=\"lsd-tab\" data-label=\"Rust\" role=\"group\" aria-label=\"Rust\">\n\
-             <p>One</p>\n</div>\n\
-             <div class=\"lsd-tab\" data-label=\"C &amp; C++\" role=\"group\" aria-label=\"C &amp; C++\">\n\
-             <p>Two</p>\n</div>\n\
-             </lsd-tabs>\n"
-        );
-    }
-
-    #[test]
     fn tables_api_items_and_custom_kinds() {
         use lsdocs_plugin_sdk::doctree::{Custom, Table, TableRow};
         let cell = |t: &str| {
@@ -1556,54 +1436,6 @@ mod tests {
              <figcaption class=\"lsd-code-title\">content</figcaption>\
              <pre><code>a &lt; b</code></pre></figure></lsd-copy>\n\
              </div>\n</div>\n"
-        );
-    }
-
-    /// A button is a paragraph around `a.lsd-button`, its options as
-    /// data, its link resolved as any other.
-    #[test]
-    fn buttons_are_links_in_a_row() {
-        use lsdocs_plugin_sdk::doctree::Link;
-        let button = |attrs: serde_json::Value, link: Link| {
-            Node::Custom(Custom {
-                kind: "button".into(),
-                attrs: serde_json::from_value(attrs).unwrap(),
-                children: vec![Node::Link(link)],
-                ..Custom::default()
-            })
-        };
-        let html = render_nodes(vec![
-            button(
-                serde_json::json!({"color": "primary", "outline": true, "align": "center"}),
-                Link {
-                    url: "guide.md".into(),
-                    title: Some("Read <it>".into()),
-                    children: vec![text("Start")],
-                    ..Link::default()
-                },
-            ),
-            button(
-                serde_json::json!({"expand": true}),
-                Link {
-                    url: "#x".into(),
-                    target: Some(LinkTarget {
-                        document: Some("b/c.rst".into()),
-                        anchor: Some("x".into()),
-                        label: None,
-                        url: None,
-                    }),
-                    children: vec![text("C")],
-                    ..Link::default()
-                },
-            ),
-        ]);
-        assert_eq!(
-            html,
-            "<p class=\"lsd-button-row\" data-align=\"center\">\
-             <a class=\"lsd-button\" href=\"guide.html\" title=\"Read &lt;it&gt;\" \
-             data-color=\"primary\" data-outline>Start</a></p>\n\
-             <p class=\"lsd-button-row\">\
-             <a class=\"lsd-button\" href=\"b/c.html#x\" data-expand>C</a></p>\n"
         );
     }
 
@@ -1791,44 +1623,9 @@ mod tests {
     }
 
     #[test]
-    fn sections_and_link_targets() {
+    fn sections() {
         use lsdocs_plugin_sdk::doctree::Section;
-        let target = |document: Option<&str>, anchor: Option<&str>| {
-            Some(LinkTarget {
-                document: document.map(Into::into),
-                anchor: anchor.map(Into::into),
-                label: None,
-                url: None,
-            })
-        };
-        let link = |url: &str, target: Option<LinkTarget>| Link {
-            url: url.into(),
-            target,
-            ..Link::default()
-        };
-        let from = "guide/a.md";
-        assert_eq!(
-            link_href(from, &link("x", target(Some("ref/b.rst"), Some("s")))),
-            "../ref/b.html#s"
-        );
-        assert_eq!(link_href(from, &link("x", target(None, Some("s")))), "#s");
-        assert_eq!(
-            link_href(from, &link("x", target(Some(from), Some("s")))),
-            "#s"
-        );
-        assert_eq!(
-            link_href(from, &link("x", target(Some(from), None))),
-            "a.html"
-        );
-        // No target, or an unresolved label: the URL, `.md` rewritten.
-        assert_eq!(link_href(from, &link("c.md#t", None)), "c.html#t");
-        let label = Some(LinkTarget {
-            label: Some("l".into()),
-            ..LinkTarget::default()
-        });
-        assert_eq!(link_href(from, &link("c.md", label)), "c.html");
-
-        let mut doc = Document::new(from);
+        let mut doc = Document::new("guide/a.md");
         doc.children = vec![Node::Section(Section {
             id: Some("intro".into()),
             children: vec![
@@ -1852,7 +1649,7 @@ mod tests {
     }
 
     #[test]
-    fn highlighted_code_is_written_as_is() {
+    fn tokens_become_spans() {
         use lsdocs_plugin_sdk::doctree::{CodeBlock, Custom};
         let mut doc = Document::new("a.md");
         let code = Node::CodeBlock(CodeBlock {
@@ -1862,11 +1659,18 @@ mod tests {
         doc.children = vec![
             Node::Custom(Custom {
                 kind: "highlight".into(),
-                attrs: [("html".to_owned(), serde_json::json!("<pre>X</pre>\n"))].into(),
+                attrs: [
+                    ("language".to_owned(), serde_json::json!("rust")),
+                    (
+                        "tokens".to_owned(),
+                        serde_json::json!([["storage.type.rust", ["fn"]], " a<'b>\n"]),
+                    ),
+                ]
+                .into(),
                 children: vec![code.clone()],
                 ..Custom::default()
             }),
-            // Without its HTML, the children are rendered instead.
+            // Without tokens, the children are rendered instead.
             Node::Custom(Custom {
                 kind: "highlight".into(),
                 children: vec![code],
@@ -1875,28 +1679,29 @@ mod tests {
         ];
         assert_eq!(
             body(&doc, &Options::default()),
-            "<lsd-copy><figure class=\"lsd-code\"><pre>X</pre></figure></lsd-copy>\n\
+            "<lsd-copy><figure class=\"lsd-code\" data-language=\"rust\">\
+             <pre class=\"highlight\"><code class=\"language-rust\">\
+             <span class=\"hl-storage hl-type hl-rust\">fn</span> a&lt;&#39;b&gt;\n\
+             </code></pre></figure></lsd-copy>\n\
              <div class=\"lsd-highlight\"><lsd-copy><figure class=\"lsd-code\">\
              <pre><code>x</code></pre></figure></lsd-copy>\n</div>\n"
         );
     }
 
-    /// A code block in C++ with `children`, and the same highlighted (as
-    /// `html`, in the tags transform-highlight writes).
-    fn cpp(value: &str, html: &str, children: Vec<Node>) -> [Node; 2] {
+    /// A code block in C++ with `children`, and the same highlighted, as
+    /// `tokens`.
+    fn cpp(value: &str, tokens: serde_json::Value, children: Vec<Node>) -> [Node; 2] {
         let code = Node::CodeBlock(CodeBlock {
             language: Some("cpp".into()),
             value: value.into(),
             children,
             ..CodeBlock::default()
         });
-        let html =
-            format!("<pre class=\"highlight\"><code class=\"language-cpp\">{html}</code></pre>\n");
         let highlighted = Node::Custom(Custom {
             kind: "highlight".into(),
             attrs: [
                 ("language".to_owned(), serde_json::json!("cpp")),
-                ("html".to_owned(), serde_json::json!(html)),
+                ("tokens".to_owned(), tokens),
             ]
             .into(),
             children: vec![code.clone()],
@@ -1917,7 +1722,7 @@ mod tests {
     fn links_are_drawn_in_code() {
         let [plain, highlighted] = cpp(
             "Vec<T>& f(U)\n",
-            "<span class=\"hl-a\">Vec&lt;T&gt;</span>&amp; f(U)\n",
+            serde_json::json!([["a", ["Vec<T>"]], "& f(U)\n"]),
             // Its text may lack the last line break; a link may be in
             // another node.
             vec![
@@ -1960,7 +1765,7 @@ mod tests {
     fn other_text_shows_the_children() {
         for code in cpp(
             "Vec<T> f()",
-            "<span class=\"hl-a\">Vec&lt;T&gt;</span> f()",
+            serde_json::json!([["a", ["Vec<T>"]], " f()"]),
             vec![link("#Vec", "std::Vec"), text("<T> f()")],
         ) {
             assert_eq!(
@@ -1999,14 +1804,14 @@ mod tests {
     fn an_api_item() {
         let [_, class] = cpp(
             "struct Point : Base<T>",
-            "<span class=\"hl-a\">struct</span> <span class=\"hl-b\">Point</span> : Base&lt;T&gt;",
+            serde_json::json!([["a", ["struct"]], " ", ["b", ["Point"]], " : Base<T>"]),
             vec![
                 text("struct Point : "),
                 link("#geo.Base", "Base"),
                 text("<T>"),
             ],
         );
-        let [method, _] = cpp("bool operator<(int n)", "", Vec::new());
+        let [method, _] = cpp("bool operator<(int n)", serde_json::json!([]), Vec::new());
         let method = custom(
             "api-item",
             serde_json::json!({"item_kind": "method", "name": "geo::Point::operator<"}),
@@ -2070,7 +1875,7 @@ mod tests {
     }
 
     fn signature(value: &str) -> Node {
-        let [code, _] = cpp(value, "", Vec::new());
+        let [code, _] = cpp(value, serde_json::json!([]), Vec::new());
         custom("api-signature", serde_json::json!({}), vec![code])
     }
 
@@ -2118,7 +1923,7 @@ mod tests {
     /// Another plugin's: a `code_block` is a figure as any other.
     #[test]
     fn an_item_whose_signature_is_not_marked() {
-        let [code, _] = cpp("f()", "", Vec::new());
+        let [code, _] = cpp("f()", serde_json::json!([]), Vec::new());
         let item = custom(
             "api-item",
             serde_json::json!({"item_kind": "function", "name": "f"}),
@@ -2142,7 +1947,11 @@ mod tests {
             serde_json::json!([[2, 3]]),
         ];
         for names in names {
-            let [code, _] = cpp("f(U)", "", vec![text("f("), link("#U", "U"), text(")")]);
+            let [code, _] = cpp(
+                "f(U)",
+                serde_json::json!([]),
+                vec![text("f("), link("#U", "U"), text(")")],
+            );
             let html = render_nodes(vec![custom(
                 "api-signature",
                 serde_json::json!({"names": names}),
@@ -2171,27 +1980,5 @@ mod tests {
         )];
         assert!(body(&item, &Options::default()).contains("lsd-anchor"));
         assert!(!body(&item, &options).contains("lsd-anchor"));
-    }
-
-    #[test]
-    fn link_rewriting() {
-        assert_eq!(rewrite_link("guide.md"), "guide.html");
-        assert_eq!(rewrite_link("../a/b.markdown#x"), "../a/b.html#x");
-        assert_eq!(rewrite_link("page.md?q=1"), "page.html?q=1");
-        assert_eq!(
-            rewrite_link("https://example.com/x.md"),
-            "https://example.com/x.md"
-        );
-        assert_eq!(
-            rewrite_link("//cdn.example.com/x.md"),
-            "//cdn.example.com/x.md"
-        );
-        assert_eq!(
-            rewrite_link("mailto:me@example.com"),
-            "mailto:me@example.com"
-        );
-        assert_eq!(rewrite_link("#section"), "#section");
-        assert_eq!(rewrite_link("image.png"), "image.png");
-        assert_eq!(rewrite_link(".md"), ".md");
     }
 }

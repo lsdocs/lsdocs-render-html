@@ -8,15 +8,18 @@
 
 #![allow(clippy::unwrap_used)]
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use lsdocs_plugin_sdk::doctree::{
     Admonition, CodeBlock, Collapsible, Custom, DefinitionDescription, DefinitionList,
     DefinitionTerm, Document, Heading, Link, List, ListItem, Node, ObjectTarget, Paragraph,
     Section, Strong, Table, TableCell, TableRow, text,
 };
-use lsdocs_plugin_sdk::protocol::SiteInfo;
-use lsdocs_render_html::{Options, Prepared, render_page, theme};
+use lsdocs_plugin_sdk::protocol::{
+    CollectionParams, FormatInfo, InitializeParams, RenderParams, RenderResult, SiteInfo,
+};
+use lsdocs_plugin_sdk::{Setup, testing};
+use lsdocs_render_html::search::SearchEntry;
 use serde_json::{Value, json};
 
 fn site_dir() -> PathBuf {
@@ -251,25 +254,9 @@ fn drawn_page() -> Document {
 
 /// Code as transform-highlight leaves it.
 fn highlighted(language: &str, tokens: Value, code: CodeBlock) -> Node {
-    fn html(tokens: &Value, out: &mut String) {
-        for token in tokens.as_array().unwrap() {
-            match token {
-                Value::String(text) => out.push_str(&lsdocs_render_html::escape(text)),
-                token => {
-                    let scope = token[0].as_str().unwrap().replace('.', " hl-");
-                    out.push_str(&format!("<span class=\"hl-{scope}\">"));
-                    html(&token[1], out);
-                    out.push_str("</span>");
-                }
-            }
-        }
-    }
-    let mut out = format!("<pre class=\"highlight\"><code class=\"language-{language}\">");
-    html(&tokens, &mut out);
-    out.push_str("</code></pre>\n");
     custom(
         "highlight",
-        json!({"language": language, "html": out}),
+        json!({"language": language, "tokens": tokens}),
         vec![Node::CodeBlock(code)],
     )
 }
@@ -471,26 +458,51 @@ fn api_page() -> Document {
     doc
 }
 
-fn render(theme_name: &str) -> Vec<(String, String)> {
-    let theme = theme::load(theme_name, Path::new(""), None).unwrap();
-    let prepared = Prepared::new(&theme, None, "settings.toml").unwrap();
-    let site = SiteInfo {
-        title: Some("Test site".into()),
-        ..SiteInfo::default()
-    };
-    pages()
-        .iter()
-        .map(|doc| {
-            let html = render_page(prepared.env(), doc, &site, &Options::default()).unwrap();
-            (doc.source.replace('/', "__"), html)
-        })
-        .collect()
+/// What the plugin with the theme `name` makes of the pages, which have
+/// nodes that the extras draw.
+fn render(name: &str) -> Vec<(String, RenderResult)> {
+    let setup = Setup::with_settings(
+        InitializeParams {
+            site: SiteInfo {
+                title: Some("Test site".into()),
+                ..SiteInfo::default()
+            },
+            ..InitializeParams::default()
+        },
+        json!({"theme": name}),
+    );
+    let plugin = lsdocs_render_html::plugin();
+    let extras = vec![lsdocs_extras_plugin::plugin()];
+    let ctx = testing::context_with_plugins(&plugin, &setup, extras);
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        for name in ["html-assets", "versions"] {
+            let params = CollectionParams {
+                name: name.into(),
+                entries: Vec::new(),
+                format: FormatInfo::default(),
+            };
+            plugin.collection(params, &ctx).await.unwrap();
+        }
+        let mut out = Vec::new();
+        for document in pages() {
+            let name = document.source.replace('/', "__");
+            let format = FormatInfo::default();
+            let params = RenderParams { document, format };
+            out.push((name, plugin.render(params, &ctx).await.unwrap()));
+        }
+        out
+    })
 }
 
 #[test]
 fn renders_the_test_site() {
     for theme_name in ["default", "plain"] {
-        for (name, html) in render(theme_name) {
+        for (name, page) in render(theme_name) {
+            assert!(page.diagnostics.is_empty(), "{:?}", page.diagnostics);
+            let html = String::from_utf8(page.output).unwrap();
             insta::assert_snapshot!(format!("{theme_name}__{name}"), html);
         }
     }
@@ -498,6 +510,9 @@ fn renders_the_test_site() {
 
 #[test]
 fn search_entry_of_a_drawn_page() {
-    let entry = lsdocs_render_html::search::entry(&drawn_page());
+    let pages = render("default");
+    let (_, page) = pages.iter().find(|(name, _)| name == "drawn.md").unwrap();
+    let entry = &page.entries["html-search-entries"][0];
+    let entry: SearchEntry = serde_json::from_value(entry.clone()).unwrap();
     insta::assert_snapshot!(serde_json::to_string_pretty(&entry).unwrap());
 }
