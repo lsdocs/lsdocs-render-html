@@ -1,0 +1,9 @@
+@media print {
+  :root { color-scheme: light; }
+  .lsd-header, .lsd-skip, .lsd-drawer, .lsd-nav, .lsd-toc-sidebar, .lsd-overlay,
+  .lsd-edit, .lsd-pager, .lsd-footer, .lsd-anchor { display: none; }
+  .lsd-layout { display: block; max-width: none; padding: 0; }
+  .lsd-main { padding: 0; }
+  pre { white-space: pre-wrap; }
+  .lsd-admonition { break-inside: avoid; box-shadow: none; }
+}

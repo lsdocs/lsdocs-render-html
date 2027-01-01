@@ -12,6 +12,7 @@ themes.
   the Sass sources in `styles/`, and the TypeScript sources in `src/` with
   their tests in `test/`.
 - `themes/plain/`: the simple theme, one stylesheet, from `styles/` too.
+- `themes/shared/styles/`: Sass that both use; not a theme.
 - `build.rs` embeds both into the plugin: `theme.toml`, `templates/` and
   `assets/`.
 
@@ -22,6 +23,19 @@ Each `styles/<name>.scss` is compiled to `assets/<name>.css` by
 scripts, the compiled files are checked in. Sass is for the built-in themes
 only: a theme directory has its CSS in `assets/`, made in whatever way its
 author likes.
+
+The `default` theme's `content.scss` and `theme.scss` list their parts, in
+`styles/content/` and `styles/theme/`, each about one topic. Its breakpoints
+are in `_breakpoints.scss`. `themes/shared/styles/` has what both themes
+need: the admonitions' icons with the kinds that have each, and the mask
+that draws an icon.
+
+A part is loaded by its path in the theme's `styles/`, or in `themes/`:
+
+```scss
+@use "breakpoints";
+@use "shared/styles/icons";
+```
 
 The sources are standard Sass: `@use`, no `@import`. What a site, a setting
 or the color scheme changes is a `--lsd-` property; a Sass variable is for

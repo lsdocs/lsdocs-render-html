@@ -1,0 +1,11 @@
+@use "shared/styles/mask";
+
+// Icons in text: a mask over the color of the text, as high as the text.
+.lsd-ii {
+  display: inline-block;
+  height: 1em;
+  width: calc(1em * var(--lsd-ii-ratio, 1));
+  vertical-align: -0.125em;
+  background: currentColor;
+  @include mask.mask(--lsd-ii);
+}

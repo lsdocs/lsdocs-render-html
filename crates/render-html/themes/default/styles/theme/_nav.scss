@@ -1,0 +1,36 @@
+@use "breakpoints";
+
+// Site navigation.
+.lsd-nav {
+  grid-area: nav;
+
+  & a { color: var(--lsd-fg); }
+  & a:is(:hover, :focus-visible) { color: var(--lsd-accent); }
+  & a[aria-current="page"] { color: var(--lsd-link); font-weight: 700; }
+  & span { font-weight: 700; color: var(--lsd-fg); }
+  & ul ul { margin-left: 0.15rem; padding-left: 0.75rem; border-left: 1px solid var(--lsd-border); }
+}
+@include breakpoints.from(breakpoints.$menu) {
+  .lsd-nav > ul > .lsd-nav-section {
+    margin-top: 1rem;
+
+    & > .lsd-tier > ul { margin-left: 0; padding-left: 0; border: 0; }
+    & > a, & > .lsd-tier-open > span {
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--lsd-fg-muted);
+    }
+    & > a[aria-current="page"] { color: var(--lsd-link); }
+  }
+}
+.lsd-nav-title { display: none; }
+
+// Tiers: lists that the menu shows one at a time (menu). Elsewhere they
+// are lists in a list: their checkboxes, which then take no focus,
+// buttons and bars are hidden, and a group's button is its title.
+.lsd-tier-toggle, .lsd-tier-open:not(.lsd-tier-row), .lsd-tier > .lsd-tier-bar,
+.lsd-tier-row > .lsd-icon, .lsd-tier-back > .lsd-icon, .lsd-nav-page > .lsd-tier-row { display: none; }
+.lsd-tier-row, .lsd-tier-back { display: block; pointer-events: none; }
+.lsd-layout:not(:has(.lsd-nav lsd-toc)) .lsd-nav-page { display: none; }

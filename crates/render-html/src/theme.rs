@@ -424,6 +424,12 @@ mod tests {
         icons
     }
 
+    /// What the themes share (`themes/shared/`) is none.
+    #[test]
+    fn built_in_names_are_themes() {
+        assert_eq!(built_in_names(), ["default", "plain"]);
+    }
+
     #[test]
     fn the_built_in_themes_give_a_kind_the_same_icon() {
         let icons = kind_icons("default", "content.css");

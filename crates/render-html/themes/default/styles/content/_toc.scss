@@ -1,0 +1,11 @@
+// The inline table of contents (transform-toc's `inline = true`).
+.lsd-toc {
+  margin: 0 0 1em;
+  padding: 0.6em 1em;
+  font-size: 0.9em;
+  background: var(--lsd-bg-soft);
+  border-radius: var(--lsd-radius);
+
+  & p { margin: 0 0 0.25em; font-weight: 700; }
+  & ul { margin: 0; padding-left: 1.2em; }
+}

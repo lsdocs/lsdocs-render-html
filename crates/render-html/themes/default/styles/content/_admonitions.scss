@@ -1,0 +1,95 @@
+@use "shared/styles/icons";
+@use "shared/styles/mask";
+
+// Admonitions: a colored edge and a tinted title with an icon; the kind
+// picks the color and icon.
+.lsd-admonition {
+  --lsd-kind: #448aff;
+  margin: 1.5em 0;
+  padding: 0 0.8rem;
+  font-size: 0.9em;
+  border: 1px solid var(--lsd-kind);
+  border-left-width: 0.25rem;
+  border-radius: var(--lsd-radius);
+  box-shadow: 0 0.1rem 0.4rem var(--lsd-shadow);
+  overflow: auto;
+
+  @include icons.kinds("lsd-icon");
+  & > :last-child { margin-bottom: 0.8rem; }
+  &[data-kind="abstract"], &[data-kind="summary"] { --lsd-kind: #00b0ff; }
+  &[data-kind="info"], &[data-kind="important"], &[data-kind="attention"] {
+    --lsd-kind: #00b8d4;
+  }
+  &[data-kind="tip"], &[data-kind="hint"] { --lsd-kind: #00bfa5; }
+  &[data-kind="success"], &[data-kind="versionadded"] { --lsd-kind: #00c853; }
+  &[data-kind="question"] { --lsd-kind: #64dd17; }
+  &[data-kind="warning"], &[data-kind="caution"], &[data-kind="versionchanged"] {
+    --lsd-kind: #ff9100;
+  }
+  &[data-kind="failure"], &[data-kind="error"], &[data-kind="deprecated"] {
+    --lsd-kind: #ff5252;
+  }
+  &[data-kind="danger"] { --lsd-kind: #ff1744; }
+  &[data-kind="bug"] { --lsd-kind: #f50057; }
+  &[data-kind="example"], &[data-kind="todo"] { --lsd-kind: #7c4dff; }
+  &[data-kind="quote"], &[data-kind="seealso"] { --lsd-kind: #9e9e9e; }
+}
+.lsd-admonition-title {
+  position: relative;
+  margin: 0 -0.8rem 0.8rem;
+  padding: 0.5rem 0.8rem 0.5rem 2.4rem;
+  font-weight: 700;
+  background: color-mix(in srgb, var(--lsd-kind) 10%, transparent);
+
+  &::before {
+    content: "";
+    position: absolute;
+    left: 0.75rem;
+    top: 0.65rem;
+    width: 1.1rem;
+    height: 1.1rem;
+    background: var(--lsd-kind);
+    @include mask.mask(--lsd-kind-icon);
+  }
+}
+// One that folds: a chevron at the end of its title, which turns.
+summary.lsd-admonition-title {
+  display: block;
+  padding-right: 2.4rem;
+  cursor: pointer;
+
+  &::-webkit-details-marker { display: none; }
+  &:focus-visible { outline-offset: -2px; }
+  &::after {
+    content: "";
+    position: absolute;
+    right: 0.75rem;
+    top: 0.65rem;
+    width: 1.1rem;
+    height: 1.1rem;
+    background: var(--lsd-kind);
+    @include mask.mask(--lsd-icon-chevron, $print: false);
+    transition: transform 0.2s;
+  }
+  [open] > &::after { transform: rotate(90deg); }
+}
+@media not print {
+  :not([open]) > summary.lsd-admonition-title { margin-bottom: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  summary.lsd-admonition-title::after { transition: none; }
+}
+// Forced colors take every background but the system's.
+@media (forced-colors: active) {
+  .lsd-ii, .lsd-admonition-title::before, summary.lsd-admonition-title::after { background: CanvasText; }
+  a .lsd-ii { background: LinkText; }
+}
+@media print {
+  .lsd-admonition::details-content { content-visibility: visible; }
+  .lsd-ii, .lsd-admonition-title::before { @include mask.print-edge; }
+  summary.lsd-admonition-title::after { display: none; }
+}
+:root {
+  --lsd-icon-chevron: #{icons.image("M9.4 4.3 17.1 12l-7.7 7.7L8 18.3l6.3-6.3L8 5.7z")};
+  @include icons.shapes("lsd-icon");
+}

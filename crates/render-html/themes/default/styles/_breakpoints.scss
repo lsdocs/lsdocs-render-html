@@ -1,0 +1,17 @@
+// Below `$menu` the navigation is in the menu; below `$toc` the page's
+// contents are too.
+$menu: 76.25em;
+$toc: 60em;
+
+@mixin below($width) {
+  @media (width < $width) { @content; }
+}
+
+@mixin from($width) {
+  @media (width >= $width) { @content; }
+}
+
+// Not in print, which is as narrow as paper.
+@mixin screen-below($width) {
+  @media screen and (width < $width) { @content; }
+}

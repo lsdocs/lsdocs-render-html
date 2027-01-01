@@ -1,0 +1,29 @@
+// Footnotes.
+.lsd-footnote-ref { font-size: 0.75em; line-height: 0; }
+.lsd-footnotes {
+  margin-top: 2em;
+  padding-top: 1em;
+  font-size: 0.85em;
+  color: var(--lsd-fg-muted);
+  border-top: 1px solid var(--lsd-border);
+}
+.lsd-footnote {
+  display: grid;
+  grid-template-columns: 2em minmax(0, 1fr);
+  align-items: baseline;
+
+  & > * { grid-column: 2; margin-block: 0 0.5em; }
+  & > .lsd-footnote-label { grid-column: 1; grid-row: 1 / span 9; margin: 0; }
+  &:target { color: var(--lsd-fg); }
+}
+
+// Backlinks (transform-links).
+.lsd-backlinks {
+  margin-top: 2em;
+  padding-top: 1em;
+  font-size: 0.85em;
+  border-top: 1px solid var(--lsd-border);
+
+  & p { margin: 0 0 0.25em; font-weight: 700; }
+  & ul { margin: 0; padding-left: 1.2em; }
+}
