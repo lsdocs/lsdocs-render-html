@@ -30,7 +30,9 @@ impl Reference {
         if text.is_empty() {
             return Err("it is empty: write `system` for the fonts of the reader's system".into());
         }
-        if let Some(font) = text.strip_prefix(PREFIX) {
+        let start = text.get(..PREFIX.len());
+        if start.is_some_and(|start| start.eq_ignore_ascii_case(PREFIX)) {
+            let font = &text[PREFIX.len()..];
             let (family, version) = font.rsplit_once('@').unwrap_or((font, ""));
             let (family, version) = (family.trim(), version.trim());
             if family.is_empty() {
@@ -51,9 +53,24 @@ impl Reference {
                  and the font's name here"
             ));
         }
-        Ok(if text.eq_ignore_ascii_case("system") {
+        let lower = text.to_ascii_lowercase();
+        if [".woff2", ".woff", ".ttf", ".otf", ".eot"]
+            .iter()
+            .any(|end| lower.ends_with(end))
+        {
+            return Err(format!(
+                "`{text}` is a font file: write a stylesheet with a `@font-face` rule for it, \
+                 and the stylesheet's path here"
+            ));
+        }
+        if text.contains('@') {
+            return Err(format!(
+                "`{text}` has a version: write `{PREFIX}{text}` for a font of Fontsource"
+            ));
+        }
+        Ok(if lower == "system" {
             Self::System
-        } else if text.to_ascii_lowercase().ends_with(".css") {
+        } else if lower.ends_with(".css") {
             Self::Stylesheet(text.to_owned())
         } else {
             Self::Name(text.to_owned())
@@ -88,6 +105,7 @@ mod tests {
             ),
             ("fontsource:Inter", fontsource("Inter", "inter", None)),
             ("fontsource:Inter@", fontsource("Inter", "inter", None)),
+            ("Fontsource:Inter", fontsource("Inter", "inter", None)),
             (
                 "fonts/mono.css",
                 Reference::Stylesheet("fonts/mono.css".into()),
@@ -105,6 +123,9 @@ mod tests {
             ("fontsource:", "`fontsource:Inter@"),
             ("fontsource:@6.0.3", "`fontsource:Inter@"),
             ("https://example.com/a.css", "`extra_css`"),
+            ("fonts/Inter.WOFF2", "`@font-face`"),
+            ("Inter.ttf", "`@font-face`"),
+            ("Roboto@6.0.1", "`fontsource:Roboto@6.0.1`"),
             ("//example.com/a.css", "`extra_css`"),
         ] {
             let error = Reference::parse(text).unwrap_err();

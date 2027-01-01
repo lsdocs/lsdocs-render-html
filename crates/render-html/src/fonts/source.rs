@@ -256,7 +256,13 @@ pub fn watched(reference: &Reference, root: &Path) -> Vec<PathBuf> {
         .iter()
         .map(|file| dir.join(decoded(file)))
         .collect();
-    std::iter::once(full.clone()).chain(files).collect()
+    let mut watched = vec![full.clone()];
+    // See `of_project`.
+    if Path::new(path).components().count() > 1 {
+        watched.push(dir.join("LICENSE"));
+    }
+    watched.extend(files);
+    watched
 }
 
 /// `text` for a name in the output, which goes into URLs as it is.
@@ -545,12 +551,14 @@ mod tests {
         assert_ne!(font.files[2].path, font.files[3].path);
         assert_eq!(font.preload.as_ref(), Some(&font.files[1].path));
         let css = std::str::from_utf8(&font.files[0].output).unwrap();
-        assert!(css.contains(".woff2?v=1\")"), "{css}");
+        assert!(css.contains(".woff2\")") && !css.contains("?v=1"), "{css}");
 
         let reference = Reference::parse("fonts/My Mono.css").unwrap();
         let watched = watched(&reference, &root);
-        assert_eq!(watched.len(), 4);
-        for path in &watched {
+        assert_eq!(watched.len(), 5);
+        // Its license is watched before it is there.
+        assert_eq!(watched[1].file_name().unwrap(), "LICENSE");
+        for path in watched.iter().filter(|path| !path.ends_with("LICENSE")) {
             assert!(path.is_absolute() && path.is_file(), "{}", path.display());
         }
         let error = get("fonts/none.css", &root, &Unused).unwrap_err();

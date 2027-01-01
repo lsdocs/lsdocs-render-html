@@ -2,6 +2,8 @@
 
 use std::ops::Range;
 
+use super::in_css;
+
 /// What a stylesheet has, read from its `@font-face` rules.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Stylesheet {
@@ -78,7 +80,8 @@ impl Stylesheet {
         // What was read since the last rule or declaration, without comments
         // and the contents of `url(...)`, and where its URLs are in `urls`.
         let (mut text, mut from) = (String::new(), 0);
-        for token in tokens(css) {
+        // The end of the text closes what is open.
+        for token in tokens(css).into_iter().chain([Token::Other('}')]) {
             match token {
                 Token::Comment => text.push(' '),
                 Token::String(string) => text.push_str(string),
@@ -125,7 +128,8 @@ impl Stylesheet {
         }
         let mut families: Vec<&str> = Vec::new();
         for family in faces.iter().filter_map(|face| face.family.as_deref()) {
-            if !families.contains(&family) {
+            let same = |other: &&str| other.to_lowercase() == family.to_lowercase();
+            if !families.iter().any(same) {
                 families.push(family);
             }
         }
@@ -180,8 +184,19 @@ impl Stylesheet {
         let (mut out, mut from) = (String::with_capacity(css.len()), 0);
         for url in &self.urls {
             if let Target::File(file, suffix) = url.target() {
+                // A query is for caches, which the names take care of. Old
+                // browsers need that of `eot` files.
+                let suffix = if file.to_ascii_lowercase().ends_with(".eot") {
+                    suffix
+                } else {
+                    suffix.find('#').map_or("", |at| &suffix[at..])
+                };
                 out.push_str(&css[from..url.at.start]);
-                out.push_str(&format!("url(\"{}{suffix}\")", name(file)));
+                out.push_str(&format!(
+                    "url(\"{}{suffix}\")",
+                    name(file),
+                    suffix = in_css(suffix)
+                ));
                 from = url.at.end;
             }
         }
@@ -199,7 +214,14 @@ impl Face {
         let value = value.trim();
         let lower = value.to_ascii_lowercase();
         match name.trim().to_ascii_lowercase().as_str() {
-            "font-family" => self.family = Some(unquoted(value)),
+            "font-family" => {
+                self.family = Some(if value.starts_with(['"', '\'']) {
+                    unquoted(value)
+                } else {
+                    let words: Vec<&str> = value.split_whitespace().collect();
+                    unquoted(&words.join(" "))
+                });
+            }
             "font-style" => self.italic = lower != "normal",
             "font-weight" => {
                 let weight = |word: &str| match word {
@@ -442,6 +464,42 @@ mod tests {
         ] {
             let sheet = Stylesheet::read(&css).unwrap();
             assert_eq!(sheet.preload.as_deref(), expected, "{css}");
+        }
+    }
+
+    /// As browsers compare them: without case, and without more than one
+    /// space in a name that has no quotes.
+    #[test]
+    fn one_family_in_two_spellings() {
+        let css = "@font-face{font-family:My  Font}@font-face{font-family:'my font'}";
+        assert_eq!(Stylesheet::read(css).unwrap().family, "My Font");
+    }
+
+    /// The end of the text closes what is open.
+    #[test]
+    fn a_rule_without_its_end() {
+        let css = "@font-face{src:url(a.woff2);font-family:A";
+        let sheet = Stylesheet::read(css).unwrap();
+        assert_eq!(sheet.family, "A");
+        let css = "@font-face{font-family:A;src:url(a.woff2)";
+        let sheet = Stylesheet::read(css).unwrap();
+        assert_eq!(sheet.preload.as_deref(), Some("a.woff2"));
+    }
+
+    /// The hash in a file's name does what a query is for; with one, the
+    /// preload would be another address. Old browsers need that of `eot`.
+    #[test]
+    fn what_follows_a_file() {
+        for (url, expected) in [
+            ("a.woff2?v=1", "url(\"N\")"),
+            ("a.svg?v=1#x", "url(\"N#x\")"),
+            ("a.eot?#iefix", "url(\"N?#iefix\")"),
+            ("'a.svg#x\\22 y'", "url(\"N#x\\\"y\")"),
+        ] {
+            let css = format!("@font-face{{font-family:A;src:url({url})}}");
+            let sheet = Stylesheet::read(&css).unwrap();
+            let new = sheet.with_files(&css, |_| "N".into());
+            assert!(new.contains(expected), "{new}");
         }
     }
 

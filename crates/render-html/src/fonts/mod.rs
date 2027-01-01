@@ -128,9 +128,12 @@ pub(crate) fn other_assets(theme: &Theme) -> BTreeMap<String, Vec<u8>> {
 }
 
 /// The files of the project that the fonts are read from, with the site's
-/// settings for the theme.
+/// settings for the theme or its defaults.
 pub(crate) fn watched(theme: &Theme, given: Option<&Json>, root: &Path) -> Vec<PathBuf> {
-    let setting = |name: &String| given?.get(name)?.as_str();
+    let setting = |name: &String| {
+        let given = given.and_then(|given| given.get(name)?.as_str());
+        given.or_else(|| theme.settings.get(name)?.as_str())
+    };
     theme
         .fonts
         .iter()
@@ -367,10 +370,16 @@ mod tests {
         let theme = theme::load("default", Path::new(""), None).unwrap();
         let given = json!({"font_text": "fonts/a.css", "font_code": "Fira Code"});
         let paths = watched(&theme, Some(&given), &root);
-        assert_eq!(
-            paths,
-            [root.join("fonts/a.css"), root.join("fonts/a.woff2")]
-        );
+        let files = ["a.css", "LICENSE", "a.woff2"].map(|name| root.join("fonts").join(name));
+        assert_eq!(paths, files);
         assert!(watched(&theme, None, &root).is_empty());
+
+        // A theme's own default is read as well.
+        let mut theme = shipping(&root);
+        let default = "fonts/a.css".to_owned();
+        theme.settings.insert("text".into(), default.into());
+        assert_eq!(watched(&theme, None, &root), files);
+        let given = json!({"text": "system"});
+        assert!(watched(&theme, Some(&given), &root).is_empty());
     }
 }
