@@ -416,8 +416,8 @@ mod tests {
             if icon == "icon-note" {
                 continue;
             }
-            for kind in selector.split("data-kind=\"").skip(1) {
-                let kind = kind.split('"').next().unwrap();
+            for kind in selector.split("data-kind=").skip(1) {
+                let kind = kind.split(']').next().unwrap();
                 icons.insert(kind.to_owned(), icon.clone());
             }
         }

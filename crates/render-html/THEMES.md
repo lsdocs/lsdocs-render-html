@@ -7,11 +7,28 @@ themes.
 ## Layout
 
 - `src/`: the renderer, the theme loader (`theme.rs`), assets and search.
-- `themes/default/`: the flagship theme. `templates/`, `assets/` (CSS,
-  and the compiled JavaScript in `assets/js/`), `theme.toml`, and the
-  TypeScript sources in `src/` with their tests in `test/`.
-- `themes/plain/`: the simple theme, one stylesheet.
-- `build.rs` embeds both into the plugin.
+- `themes/default/`: the flagship theme. `templates/`, `assets/` (the
+  compiled CSS, and the compiled JavaScript in `assets/js/`), `theme.toml`,
+  the Sass sources in `styles/`, and the TypeScript sources in `src/` with
+  their tests in `test/`.
+- `themes/plain/`: the simple theme, one stylesheet, from `styles/` too.
+- `build.rs` embeds both into the plugin: `theme.toml`, `templates/` and
+  `assets/`.
+
+## The themes' stylesheets
+
+Each `styles/<name>.scss` is compiled to `assets/<name>.css` by
+[sasso](https://github.com/momiji-rs/sasso), an npm package. Like the
+scripts, the compiled files are checked in. Sass is for the built-in themes
+only: a theme directory has its CSS in `assets/`, made in whatever way its
+author likes.
+
+The sources are standard Sass: `@use`, no `@import`. What a site, a setting
+or the color scheme changes is a `--lsd-` property; a Sass variable is for
+what is fixed, such as a breakpoint.
+
+Browsers and Sass give a rule nested in a list of selectors a different
+specificity: nest only where the list's selectors are equally specific.
 
 ## The default theme's scripts
 
@@ -20,14 +37,14 @@ highlighting, search) are TypeScript in `themes/default/src/`, compiled
 by `tsc` alone, with no bundler, to `themes/default/assets/js/`. The
 compiled output and the vendored `@preact/signals-core`
 (`src/vendor/`) are checked in, so building lsdocs or a site needs no
-Node.js. Node.js is only needed to change the theme's scripts:
+Node.js. Node.js is only needed to change the themes' scripts or styles:
 
 ```sh
-nur gen theme    # compile src/*.ts into assets/js/, vendor the signals library
+nur gen theme    # compile the styles and src/*.ts, vendor the signals library
 nur test theme   # fail if the checked-in output is stale; run node --test
 ```
 
-Never edit `assets/js/` by hand. `nur ci` runs `nur test theme`.
+Never edit `assets/js/` or `assets/*.css` by hand. `nur ci` runs `nur test theme`.
 
 ## The look
 
@@ -40,6 +57,5 @@ documentation, https://lsdocs.github.io).
 
 ## Browser baseline
 
-The `default` theme uses CSS nesting, `light-dark()`, relative color
-syntax, `:has()`, import maps and module workers, with no fallbacks:
+The `default` theme uses `light-dark()`, relative color syntax, `:has()`, import maps and module workers, with no fallbacks:
 2024-era evergreen browsers. Search needs http(s), not `file://`.

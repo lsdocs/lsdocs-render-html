@@ -130,12 +130,13 @@ def node-env []: nothing -> record {
     {PATH: (^mise env --json | from json | get PATH)}
 }
 
-# Installs a Node package's dependencies, again whenever the platform
-# changes: node_modules holds platform-specific packages, and the checkout
-# may be shared between platforms (e.g. Windows and WSL).
+# Installs a Node package's dependencies, again whenever they or the
+# platform change: node_modules holds platform-specific packages, and the
+# checkout may be shared between platforms (e.g. Windows and WSL).
 def npm-install []: nothing -> nothing {
     let marker = "node_modules/.lsdocs-platform"
-    let platform = $"($nu.os-info.name)-($nu.os-info.arch)"
+    let lock = open --raw package-lock.json | hash sha256
+    let platform = $"($nu.os-info.name)-($nu.os-info.arch)-($lock)"
     if not ($marker | path exists) or (open --raw $marker | str trim) != $platform {
         run-cmd npm ci --no-fund --no-audit --loglevel=error
         $platform | save --force $marker
@@ -146,6 +147,7 @@ def npm-install []: nothing -> nothing {
 # and the signals library, never shipped) and its compiled modules, which
 # are checked in so building a site needs no Node.js.
 const THEME = "crates/render-html/themes/default"
+const THEMES = "crates/render-html/themes"
 
 # The vendored signals library: from node_modules (the version
 # package.json pins) to src/vendor, without its source map comment (the
@@ -170,6 +172,33 @@ def theme-compile [src: string, out: string]: nothing -> nothing {
     cp --force ($src | path join vendor LICENSE) ($out | path join vendor LICENSE.txt)
 }
 
+# Compile the themes' Sass, each `<theme>/styles/<name>.scss`, into
+# `<out>/<theme>/assets/<name>.css` (`out`: a fresh directory; Node.js on
+# PATH). Partials (`_<name>.scss`) are left out: others load them. With
+# the sasso of `src`, by its command line, since on Windows its JavaScript
+# API does not find partials, and as WebAssembly, the same on every platform.
+def theme-compile-styles [src: string, themes: string, out: string]: nothing -> nothing {
+    let sasso = $src | path join node_modules sasso cli.mjs
+    rm --recursive --force $out
+    let sources = glob --no-dir ($themes | path join "*" styles "*.scss" | str replace --all '\' '/')
+    for scss in ($sources | where {|f| not ($f | path basename | str starts-with "_") } | sort) {
+        let theme = $scss | path dirname | path dirname | path basename
+        let css = $out | path join $theme assets $"($scss | path parse | get stem).css"
+        mkdir ($css | path dirname)
+        with-env {SASSO_ENGINE: wasm} {
+            run-cmd node $sasso --style=expanded --no-source-map --no-error-css $scss $css
+        }
+    }
+}
+
+# The themes' stylesheets in `dir` (laid out as `themes/`): each one's path
+# there and its contents' hash.
+def theme-stylesheets [dir: string]: nothing -> table {
+    glob --no-dir ($dir | path join "*" assets "*.css" | str replace --all '\' '/')
+    | each {|f| {path: ($f | path relative-to $dir | str replace --all '\' '/'), hash: (open --raw $f | hash sha256)} }
+    | sort-by path
+}
+
 # A directory's files, by path relative to it, with their contents' hash.
 def dir-digest [dir: string]: nothing -> table {
     if not ($dir | path exists) { return [] }
@@ -178,22 +207,32 @@ def dir-digest [dir: string]: nothing -> table {
     | sort-by path
 }
 
-# Regenerate the default theme's scripts (its assets/js/, and the vendored
-# signals library in src/vendor/) from its TypeScript sources (needs
-# Node.js, or fnm). Review the diff.
+# Regenerate the themes' stylesheets (assets/*.css) from their Sass
+# sources (styles/), and the default theme's scripts (its assets/js/, and
+# the vendored signals library in src/vendor/) from its TypeScript sources
+# (needs Node.js, or fnm). Review the diff.
 def "nur gen theme" [] {
+    let themes = $env.PWD | path join $THEMES
     let src = $env.PWD | path join $THEME src
     cd $src
     with-env (node-env) {
         npm-install
         theme-vendor $src ($src | path join vendor)
         theme-compile $src ($env.PWD | path join .. assets js)
+        # Not in place: after an error the stylesheets are as they were.
+        let styles = mktemp --directory | path join styles
+        theme-compile-styles $src $themes $styles
+        for old in (theme-stylesheets $themes) { rm ($themes | path join $old.path) }
+        for new in (theme-stylesheets $styles) {
+            cp ($styles | path join $new.path) ($themes | path join $new.path)
+        }
+        rm --recursive --force ($styles | path dirname)
     }
 }
 
-# Type-check and compile the default theme's TypeScript, fail if the
-# checked-in scripts (or the vendored library) are stale, and run the
-# theme's tests (needs Node.js, or fnm).
+# Type-check and compile the default theme's TypeScript and the themes'
+# Sass, fail if the checked-in scripts or stylesheets (or the vendored
+# library) are stale, and run the theme's tests (needs Node.js, or fnm).
 def "nur test theme" [] {
     let root = $env.PWD
     let src = $root | path join $THEME src
@@ -209,6 +248,12 @@ def "nur test theme" [] {
         theme-compile $src ($check | path join js)
         if (dir-digest ($check | path join js)) != (dir-digest $assets) {
             error make --unspanned {msg: $"($THEME)/assets/js is stale: run `nur gen theme`"}
+        }
+        let themes = $root | path join $THEMES
+        let styles = $check | path join styles
+        theme-compile-styles $src $themes $styles
+        if (theme-stylesheets $styles) != (theme-stylesheets $themes) {
+            error make --unspanned {msg: $"($THEMES)/*/assets/*.css are stale: run `nur gen theme`"}
         }
         cd ($root | path join $THEME)
         # Node.js warns that its localStorage needs a file: the tests check

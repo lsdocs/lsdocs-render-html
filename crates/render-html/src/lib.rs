@@ -1946,14 +1946,15 @@ mod tests {
     fn the_drawer_switch_takes_focus_only_where_it_shows() {
         let theme = theme::load(DEFAULT_THEME, Path::new(""), None).unwrap();
         let css = String::from_utf8(theme.assets["theme.css"].clone()).unwrap();
+        let css = css.split_whitespace().collect::<Vec<_>>().join(" ");
         // Neither do the checkboxes of the menu's tiers.
         let (page, menu) = css.split_once("@layer lsd-menu").unwrap();
         let hidden = page
-            .split_once("  .lsd-tier-toggle, .lsd-tier-open:not(.lsd-tier-row)")
+            .split_once(" .lsd-tier-toggle, .lsd-tier-open:not(.lsd-tier-row)")
             .unwrap()
             .1;
         assert!(hidden[..hidden.find('}').unwrap()].ends_with("{ display: none; "));
-        assert!(menu.contains("    .lsd-tier-toggle {\n      display: block;"));
+        assert!(menu.contains(" .lsd-tier-toggle { display: block;"));
         let (wide, narrow) = css
             .split_once("@media screen and (width < 76.25em)")
             .unwrap();
@@ -1964,7 +1965,7 @@ mod tests {
         // ... shown with its button below 76.25em, and hidden again
         // where the button is (no navigation, 60em to 76.25em).
         let (middle, small) = narrow
-            .split_once("  @media screen and (width < 60em)")
+            .split_once(" @media screen and (width < 60em)")
             .unwrap();
         assert!(middle.contains(".lsd-drawer-toggle { visibility: visible; }"));
         assert!(
