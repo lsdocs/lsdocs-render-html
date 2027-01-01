@@ -1,0 +1,802 @@
+/* theme.css of lsdocs' theme `default`. Made from styles/ by `nur gen theme`: do not edit. */
+
+// The default theme's chrome: the header bar, the site navigation, the
+// table of contents sidebar, the pager and the footer, a menu for the
+// navigation below 76.25em (and for the table of contents below 60em, or
+// where it is part of the navigation), and print. The look follows zensical-ui (github.com/zensical/ui); none
+// of its code is used. The properties are content.css'.
+@layer lsd-theme {
+  :root {
+    --lsd-header-height: 3rem;
+    --lsd-width: 80rem;
+    --lsd-sidebar: 15rem;
+    --lsd-gutter: 1rem;
+  }
+
+  html { scroll-padding-top: calc(var(--lsd-header-height) + 1rem); }
+
+  .lsd-icon {
+    width: 1.25rem;
+    height: 1.25rem;
+    flex: none;
+    vertical-align: middle;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  img.lsd-icon { object-fit: contain; }
+  // Brand marks are filled shapes, not strokes.
+  .lsd-icon-brand { fill: currentColor; stroke: none; }
+
+  // Skip link: shown when focused.
+  .lsd-skip {
+    position: fixed;
+    top: 0.5rem;
+    left: 0.5rem;
+    z-index: 40;
+    padding: 0.5rem 1rem;
+    color: var(--lsd-primary-fg);
+    background: var(--lsd-primary);
+    border-radius: var(--lsd-radius);
+    transform: translateY(-200%);
+
+    &:focus-visible { transform: none; color: var(--lsd-primary-fg); }
+  }
+
+  // Header bar.
+  .lsd-header {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    height: var(--lsd-header-height);
+    padding-inline: max(var(--lsd-gutter), (100% - var(--lsd-width)) / 2 + var(--lsd-gutter));
+    color: var(--lsd-primary-fg);
+    background: var(--lsd-primary);
+    box-shadow: 0 0 0.2rem rgb(0 0 0 / 0.1), 0 0.2rem 0.4rem rgb(0 0 0 / 0.2);
+
+    & a { color: inherit; }
+  }
+  .lsd-title {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    min-width: 0;
+    font-size: 1.125rem;
+    font-weight: 700;
+
+    & span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    &:is(:hover, :focus-visible) { color: inherit; opacity: 0.85; }
+  }
+  .lsd-logo { display: block; height: 1.75rem; width: auto; }
+  .lsd-header-tools {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-left: auto;
+  }
+  // Slots for the theme's scripts: nothing shows without them.
+  :is(lsd-search, lsd-palette, lsd-versions):not(:defined) { display: none; }
+  // The version picker: a select in the header's colors.
+  .lsd-versions-select {
+    max-width: 10rem;
+    padding: 0.25rem 0.5rem;
+    color: inherit;
+    font: inherit;
+    font-size: 0.875rem;
+    background: rgb(255 255 255 / 0.12);
+    border: 0;
+    border-radius: 0.25rem;
+    cursor: pointer;
+
+    &:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+    & option { color: var(--lsd-fg); background: var(--lsd-bg); }
+  }
+  // The repository link: an icon button, like the palette's.
+  .lsd-repo {
+    display: grid;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    color: inherit;
+    border-radius: 50%;
+
+    &:hover { background: rgb(255 255 255 / 0.12); }
+    &:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+    & span { display: contents; }
+  }
+  .lsd-palette-button {
+    display: grid;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    padding: 0;
+    color: inherit;
+    background: none;
+    border: 0;
+    border-radius: 50%;
+    cursor: pointer;
+
+    &:hover { background: rgb(255 255 255 / 0.12); }
+    &:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+  }
+  // Search: a button in the header (a field-like one on wide screens),
+  // and a dialog of results.
+  .lsd-search-button {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    height: 2.25rem;
+    padding: 0 0.6rem;
+    font: inherit;
+    font-size: 0.875rem;
+    color: inherit;
+    background: rgb(255 255 255 / 0.12);
+    border: 0;
+    border-radius: var(--lsd-radius);
+    cursor: pointer;
+
+    &:hover { background: rgb(255 255 255 / 0.2); }
+    &:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+    & .lsd-search-label { min-width: 8rem; text-align: left; opacity: 0.8; }
+  }
+  @media (width < 45em) {
+    .lsd-search-button { width: 2.25rem; padding: 0; justify-content: center; background: none; border-radius: 50%; }
+    .lsd-search-button .lsd-search-label {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  }
+  .lsd-search-dialog {
+    width: min(40rem, 100vw - 2rem);
+    max-height: min(36rem, 100dvh - 4rem);
+    margin: 3rem auto auto;
+    padding: 0;
+    color: var(--lsd-fg);
+    background: var(--lsd-bg);
+    border: 0;
+    border-radius: var(--lsd-radius);
+    box-shadow: 0 0.5rem 2rem rgb(0 0 0 / 0.35);
+    overflow: hidden;
+
+    &[open] { display: flex; flex-direction: column; }
+    &::backdrop { background: rgb(0 0 0 / 0.5); }
+    & form { display: flex; gap: 0.5rem; padding: 0.75rem; border-bottom: 1px solid var(--lsd-border); }
+  }
+  .lsd-search-input {
+    flex: 1;
+    min-width: 0;
+    padding: 0.5rem 0.75rem;
+    font: inherit;
+    color: inherit;
+    background: var(--lsd-bg-soft);
+    border: 1px solid var(--lsd-border);
+    border-radius: var(--lsd-radius);
+
+    &:focus-visible { outline: 2px solid var(--lsd-accent); outline-offset: -1px; }
+  }
+  .lsd-search-close {
+    padding: 0.5rem 0.75rem;
+    font: inherit;
+    font-size: 0.875rem;
+    color: var(--lsd-fg-muted);
+    background: none;
+    border: 0;
+    border-radius: var(--lsd-radius);
+    cursor: pointer;
+
+    &:hover { color: var(--lsd-fg); background: var(--lsd-bg-soft); }
+    &:focus-visible { outline: 2px solid var(--lsd-accent); }
+  }
+  .lsd-search-status {
+    margin: 0;
+    padding: 0.5rem 1rem;
+    font-size: 0.8rem;
+    color: var(--lsd-fg-muted);
+
+    &:empty { display: none; }
+  }
+  .lsd-search-results {
+    margin: 0;
+    padding: 0 0 0.5rem;
+    overflow-y: auto;
+    list-style: none;
+
+    & li { margin: 0; }
+    & a {
+      display: block;
+      padding: 0.5rem 1rem;
+      color: var(--lsd-fg);
+      text-decoration: none;
+      border-left: 3px solid transparent;
+    }
+    & a:hover, & .lsd-active a {
+      background: var(--lsd-bg-soft);
+      border-left-color: var(--lsd-accent);
+    }
+    & mark { color: inherit; background: var(--lsd-mark); border-radius: 0.125rem; }
+  }
+  .lsd-search-title { display: block; font-weight: 600; color: var(--lsd-link); }
+  .lsd-search-page { display: block; font-size: 0.75rem; color: var(--lsd-fg-muted); }
+  .lsd-search-excerpt { display: block; margin-top: 0.2rem; font-size: 0.85rem; color: var(--lsd-fg-muted); }
+
+  // The table of contents' element only adds behavior.
+  lsd-toc { display: contents; }
+
+  // The drawer's switch: a checkbox, visually hidden, and its label in the
+  // header. Where the label is hidden, so is the checkbox, which then
+  // takes no focus.
+  .lsd-drawer-toggle {
+    position: fixed;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    pointer-events: none;
+    visibility: hidden;
+  }
+  .lsd-drawer-button {
+    display: none;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    margin-left: -0.5rem;
+    border-radius: 50%;
+    cursor: pointer;
+
+    &:hover { background: rgb(255 255 255 / 0.12); }
+    .lsd-drawer-toggle:focus-visible ~ .lsd-header & {
+      outline: 2px solid currentColor;
+      outline-offset: -2px;
+    }
+  }
+  .lsd-overlay { display: none; }
+
+  // Layout: navigation, page, table of contents.
+  .lsd-layout {
+    display: grid;
+    grid-template-columns: var(--lsd-sidebar) minmax(0, 1fr) var(--lsd-sidebar);
+    grid-template-areas: "nav main toc";
+    column-gap: 2rem;
+    max-width: var(--lsd-width);
+    min-height: calc(100vh - var(--lsd-header-height) - 4rem);
+    margin: 0 auto;
+    padding-inline: var(--lsd-gutter);
+  }
+  .lsd-drawer { display: contents; }
+  .lsd-main { grid-area: main; min-width: 0; padding: 1.5rem 0 3rem; }
+  .lsd-nav, .lsd-toc-sidebar {
+    position: sticky;
+    top: var(--lsd-header-height);
+    align-self: start;
+    max-height: calc(100vh - var(--lsd-header-height));
+    overflow-y: auto;
+    padding: 1.5rem 0.25rem 1.5rem 0;
+    font-size: 0.875rem;
+    line-height: 1.4;
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+
+    &:is(:hover, :focus-within) { scrollbar-color: var(--lsd-fg-faint) transparent; }
+
+    & ul { margin: 0; padding: 0; list-style: none; }
+    & li { margin: 0; }
+    & a, & span { display: block; padding: 0.3rem 0; }
+  }
+
+  // Site navigation.
+  .lsd-nav {
+    grid-area: nav;
+
+    & a { color: var(--lsd-fg); }
+    & a:is(:hover, :focus-visible) { color: var(--lsd-accent); }
+    & a[aria-current="page"] { color: var(--lsd-link); font-weight: 700; }
+    & span { font-weight: 700; color: var(--lsd-fg); }
+    & ul ul { margin-left: 0.15rem; padding-left: 0.75rem; border-left: 1px solid var(--lsd-border); }
+  }
+  @media (width >= 76.25em) {
+    .lsd-nav > ul > .lsd-nav-section {
+      margin-top: 1rem;
+
+      & > .lsd-tier > ul { margin-left: 0; padding-left: 0; border: 0; }
+      & > a, & > .lsd-tier-open > span {
+        font-size: 0.75rem;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--lsd-fg-muted);
+      }
+      & > a[aria-current="page"] { color: var(--lsd-link); }
+    }
+  }
+  .lsd-nav-title { display: none; }
+
+  // Tiers: lists that the menu shows one at a time (below). Elsewhere they
+  // are lists in a list: their checkboxes, which then take no focus,
+  // buttons and bars are hidden, and a group's button is its title.
+  .lsd-tier-toggle, .lsd-tier-open:not(.lsd-tier-row), .lsd-tier > .lsd-tier-bar,
+  .lsd-tier-row > .lsd-icon, .lsd-tier-back > .lsd-icon, .lsd-nav-page > .lsd-tier-row { display: none; }
+  .lsd-tier-row, .lsd-tier-back { display: block; pointer-events: none; }
+  .lsd-layout:not(:has(.lsd-nav lsd-toc)) .lsd-nav-page { display: none; }
+
+  // Table of contents.
+  .lsd-toc-sidebar {
+    grid-area: toc;
+
+    & a { color: var(--lsd-fg-muted); }
+    & a:is(:hover, :focus-visible) { color: var(--lsd-accent); }
+    & a:is([aria-current], .lsd-active) { color: var(--lsd-link); }
+    & ul ul { padding-left: 0.75rem; }
+
+    // An API item: its kind as a letter in a square, then its name.
+    & a:has(> .lsd-toc-badge) {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.5em;
+      overflow-wrap: anywhere;
+    }
+    & .lsd-toc-badge {
+      flex: none;
+      width: 1rem;
+      height: 1rem;
+      margin-top: 0.1rem;
+      padding: 0;
+      font-size: 0.6875rem;
+      font-weight: 600;
+      line-height: 1rem;
+      text-align: center;
+      color: var(--lsd-bg);
+      background: var(--lsd-toc-group);
+      border-radius: 0.125rem;
+
+      &[data-group="data"] { --lsd-toc-group: light-dark(#1a62b5, #6cb2f5); }
+      &[data-group="procedure"] { --lsd-toc-group: light-dark(#7b2a9e, #d09be6); }
+      &[data-group="alias"] { --lsd-toc-group: light-dark(#a84a00, #f5b05c); }
+      &[data-group="other"] { --lsd-toc-group: light-dark(#4a4f57, #c3c8d2); }
+    }
+  }
+  // Outside the menu, a list with API items in it is shown while it, or
+  // what is in it, is being read, or has the focus. The script says so, so
+  // without it every list is shown.
+  @media (width >= 60em) {
+    .lsd-layout:not(:has(.lsd-nav lsd-toc)) lsd-toc[data-follow] .lsd-toc-items:not([data-open], :focus-within) { display: none; }
+  }
+  @media (width >= 76.25em) {
+    lsd-toc[data-follow] .lsd-toc-items:not([data-open], :focus-within) { display: none; }
+  }
+  .lsd-toc-title {
+    margin: 0 0 0.25rem;
+
+    & span {
+      padding: 0;
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--lsd-fg);
+    }
+  }
+  // In the navigation, the contents are below the page's entry, or, if it
+  // has none, before the others.
+  .lsd-layout:has(.lsd-nav lsd-toc) {
+    grid-template-columns: var(--lsd-sidebar) minmax(0, 1fr);
+    grid-template-areas: "nav main";
+
+    & .lsd-toc-sidebar {
+      position: static;
+      max-height: none;
+      overflow: visible;
+      margin: 0 0 0.5rem 0.15rem;
+      padding: 0 0 0 0.75rem;
+      border-left: 2px solid var(--lsd-accent);
+      font-size: inherit;
+
+      // Not the navigation's line and indent.
+      & ul { margin-left: 0; padding-left: 0; border-left: 0; }
+      & ul ul { padding-left: 0.75rem; }
+    }
+    & .lsd-toc-title { display: none; }
+    & .lsd-nav-page .lsd-toc-title { display: block; }
+    & .lsd-nav-page { margin-bottom: 1rem; }
+  }
+
+  // Edit link.
+  .lsd-edit {
+    float: right;
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    margin: 0.25rem 0 0.5rem 1rem;
+    padding: 0.25rem;
+    font-size: 0.8rem;
+    color: var(--lsd-fg-faint);
+    border-radius: var(--lsd-radius);
+
+    & .lsd-icon { width: 1.1rem; height: 1.1rem; }
+    & span {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  }
+
+  // Previous and next pages.
+  .lsd-pager {
+    display: flex;
+    gap: 1rem;
+    margin-top: 3rem;
+
+    & a {
+      display: flex;
+      flex-direction: column;
+      gap: 0.15rem;
+      flex: 0 1 50%;
+      min-width: 0;
+      padding: 0.75rem 1rem;
+      color: var(--lsd-fg);
+      border: 1px solid var(--lsd-border);
+      border-radius: calc(var(--lsd-radius) * 2);
+      transition: border-color 125ms, color 125ms;
+    }
+    & a:is(:hover, :focus-visible) { color: var(--lsd-accent); border-color: currentColor; }
+  }
+  .lsd-next { margin-left: auto; text-align: right; }
+  .lsd-pager-label { font-size: 0.75rem; color: var(--lsd-fg-muted); }
+  .lsd-pager-title { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lsd-prev .lsd-pager-title::before { content: "\2190\00a0"; }
+  .lsd-next .lsd-pager-title::after { content: "\00a0\2192"; }
+
+  // Footer.
+  .lsd-footer {
+    font-size: 0.8rem;
+    color: var(--lsd-fg-muted);
+    background: var(--lsd-bg-soft);
+    border-top: 1px solid var(--lsd-border);
+
+    & a { color: inherit; }
+    & a:is(:hover, :focus-visible) { color: var(--lsd-accent); }
+  }
+  .lsd-footer-inner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1.5rem;
+    max-width: var(--lsd-width);
+    margin: 0 auto;
+    padding: 1.25rem var(--lsd-gutter);
+  }
+  .lsd-social {
+    display: flex;
+    gap: 0.25rem;
+    margin: 0 0 0 auto;
+    padding: 0;
+    list-style: none;
+
+    & a { display: grid; place-items: center; width: 2rem; height: 2rem; }
+  }
+
+  // Below 76.25em the navigation is in the menu, and below 60em the
+  // contents too (the layer lsd-menu, below).
+  @media screen and (width < 76.25em) {
+    .lsd-layout {
+      grid-template-columns: minmax(0, 1fr) var(--lsd-sidebar);
+      grid-template-areas: "main toc";
+    }
+    .lsd-layout:has(.lsd-nav lsd-toc) {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-areas: "main";
+    }
+    .lsd-drawer-button { display: grid; }
+    .lsd-drawer-toggle { visibility: visible; }
+    body:not(:has(.lsd-nav)) .lsd-drawer-button { display: none; }
+    body:not(:has(.lsd-nav)) .lsd-drawer-toggle { visibility: hidden; }
+    .lsd-drawer-toggle:checked ~ .lsd-layout:has(.lsd-nav) .lsd-overlay {
+      display: block;
+      position: fixed;
+      inset: 0;
+      z-index: 25;
+      background: rgb(0 0 0 / 0.5);
+      cursor: pointer;
+    }
+    body:has(.lsd-nav):has(.lsd-drawer-toggle:checked) { overflow: hidden; }
+  }
+  @media screen and (width < 60em) {
+    .lsd-layout {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-areas: "main";
+    }
+    body:not(:has(.lsd-nav)) .lsd-drawer-button { display: grid; }
+    body:not(:has(.lsd-nav)) .lsd-drawer-toggle { visibility: visible; }
+    .lsd-drawer-toggle:checked ~ .lsd-layout .lsd-overlay {
+      display: block;
+      position: fixed;
+      inset: 0;
+      z-index: 25;
+      background: rgb(0 0 0 / 0.5);
+      cursor: pointer;
+    }
+    body:has(.lsd-drawer-toggle:checked) { overflow: hidden; }
+    .lsd-main { padding-top: 1rem; }
+    .lsd-article h1 { font-size: 1.75em; }
+  }
+
+  @media print {
+    :root { color-scheme: light; }
+    .lsd-header, .lsd-skip, .lsd-drawer, .lsd-nav, .lsd-toc-sidebar, .lsd-overlay,
+    .lsd-edit, .lsd-pager, .lsd-footer, .lsd-anchor { display: none; }
+    .lsd-layout { display: block; max-width: none; padding: 0; }
+    .lsd-main { padding: 0; }
+    pre { white-space: pre-wrap; }
+    .lsd-admonition { break-inside: avoid; box-shadow: none; }
+  }
+}
+
+// The menu: the navigation and the page's contents below 76.25em, as high
+// as the window. It shows one list at a time: each section's is a tier,
+// which its checked checkbox slides over the list it is in.
+//
+// What is not shown is hidden (`visibility`), so that nothing in it takes
+// the focus. Two properties say what of the menu may show: the lists of
+// pages, or the page's contents. Two more say after how long each takes
+// effect: what is to be hidden once it has slid away, what is to be shown
+// at once, or a checkbox in it would lose the focus.
+//
+// A tier fills the nearest one above it. The lists and rows in between are
+// not positioned: they would cut it off.
+@layer lsd-menu {
+  @media screen and (width < 76.25em) {
+    .lsd-drawer {
+      --lsd-menu-pages: hidden;
+      --lsd-menu-contents: hidden;
+      --lsd-menu-pages-after: 250ms;
+      --lsd-menu-contents-after: 250ms;
+
+      .lsd-drawer-toggle:checked ~ .lsd-layout & {
+        --lsd-menu-pages: visible;
+        --lsd-menu-pages-after: 0s;
+      }
+      .lsd-drawer-toggle:checked ~ .lsd-layout &:has(#lsd-contents:checked) {
+        --lsd-menu-pages: hidden;
+        --lsd-menu-pages-after: 250ms;
+        --lsd-menu-contents: visible;
+        --lsd-menu-contents-after: 0s;
+      }
+    }
+    // A page whose theme draws no contents has no button for them.
+    .lsd-drawer:not(:has(.lsd-toc-sidebar)) :is(#lsd-contents, .lsd-tier-open[for="lsd-contents"], .lsd-nav-page) {
+      display: none;
+    }
+
+    // The panel.
+    .lsd-nav {
+      position: fixed;
+      inset: 0 auto 0 0;
+      z-index: 30;
+      display: flex;
+      flex-direction: column;
+      align-self: stretch;
+      width: min(17rem, 85vw);
+      max-height: none;
+      padding: 0;
+      overflow: clip;
+      background: var(--lsd-bg);
+      box-shadow: 0 0 1rem rgb(0 0 0 / 0.3);
+      transform: translateX(-105%);
+      visibility: hidden;
+      transition: transform 250ms, visibility 250ms;
+
+      .lsd-drawer-toggle:checked ~ .lsd-layout & { transform: none; visibility: visible; }
+    }
+
+    // The tiers.
+    .lsd-tier, .lsd-toc-sidebar {
+      position: absolute;
+      inset: 0;
+      align-self: stretch;
+      display: flex;
+      flex-direction: column;
+      max-height: none;
+      margin: 0;
+      padding: 0;
+      overflow: clip;
+      font-size: inherit;
+      background: var(--lsd-bg);
+      border: 0;
+      transform: translateX(100%);
+      visibility: hidden;
+      transition: transform 250ms, visibility 0s 250ms;
+    }
+    .lsd-tier-toggle:checked ~ .lsd-tier,
+    .lsd-drawer:has(#lsd-contents:checked) .lsd-toc-sidebar { transform: none; }
+    .lsd-nav > :is(ul, .lsd-tier-bar), .lsd-tier-toggle:checked ~ .lsd-tier {
+      visibility: var(--lsd-menu-pages);
+      transition: transform 250ms, visibility 0s var(--lsd-menu-pages-after);
+    }
+    .lsd-toc-sidebar, .lsd-tier-toggle:checked ~ .lsd-toc-items {
+      visibility: var(--lsd-menu-contents);
+      transition: transform 250ms, visibility 0s var(--lsd-menu-contents-after);
+    }
+    // One with an open one in it is covered.
+    :is(.lsd-nav, .lsd-nav-section > .lsd-tier):has(> ul > .lsd-nav-section > .lsd-tier-toggle:checked) > :is(ul, .lsd-tier-bar),
+    :is(.lsd-toc-sidebar, .lsd-toc-items):has(.lsd-tier-toggle:checked) > :is(ul, .lsd-tier-bar) {
+      visibility: hidden;
+      transition: visibility 0s 250ms;
+    }
+    // The checkbox of the tier that is shown, which is in the one above,
+    // goes back.
+    .lsd-nav-section > .lsd-tier-toggle:checked:not(:has(~ .lsd-tier > ul > .lsd-nav-section > .lsd-tier-toggle:checked)) {
+      visibility: var(--lsd-menu-pages);
+    }
+    .lsd-toc-sidebar .lsd-tier-toggle:checked:not(:has(~ .lsd-tier .lsd-tier-toggle:checked)),
+    .lsd-drawer:not(:has(.lsd-toc-sidebar .lsd-tier-toggle:checked)) #lsd-contents:checked {
+      visibility: var(--lsd-menu-contents);
+    }
+
+    // Their lists.
+    .lsd-nav > ul, .lsd-tier > ul, .lsd-toc-sidebar > ul {
+      flex: 1;
+      min-height: 0;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+    .lsd-nav li, .lsd-toc-sidebar li {
+      display: flex;
+      flex-wrap: wrap;
+      border-bottom: 1px solid var(--lsd-border);
+    }
+    .lsd-nav-page { margin: 0; }
+    :is(.lsd-nav, .lsd-toc-sidebar) li > :is(a, span) {
+      flex: 1;
+      min-width: 0;
+      padding: 0.75rem 1rem;
+      overflow-wrap: anywhere;
+    }
+    // Headings in a heading: in the same list, indented.
+    .lsd-toc-sidebar li > ul {
+      flex: 0 0 100%;
+      padding-left: 1rem;
+      border-top: 1px solid var(--lsd-border);
+
+      & > li:last-child { border-bottom: 0; }
+    }
+
+    // The buttons at the end of a row, or as wide as it.
+    .lsd-tier-open, .lsd-tier-open:not(.lsd-tier-row), .lsd-tier-back {
+      display: grid;
+      place-items: center;
+      flex: none;
+      min-width: 2.75rem;
+      min-height: 2.75rem;
+      cursor: pointer;
+      pointer-events: auto;
+    }
+    li > .lsd-tier-open {
+      color: var(--lsd-fg-muted);
+      border-left: 1px solid var(--lsd-border);
+
+      &:hover { color: var(--lsd-accent); background: var(--lsd-bg-soft); }
+    }
+    li > .lsd-tier-row, .lsd-tier-back:has(> span) {
+      display: flex;
+      flex: 1;
+      align-items: center;
+      min-width: 0;
+      padding-right: 0.75rem;
+      border-left: 0;
+    }
+    .lsd-tier-row > span { flex: 1; min-width: 0; padding: 0.75rem 1rem; color: inherit; overflow-wrap: anywhere; }
+    .lsd-tier-row > .lsd-icon, .lsd-tier-back > .lsd-icon { display: block; }
+    .lsd-tier-back:has(> span) > .lsd-icon { margin-inline: 0.75rem; }
+
+    // The bars.
+    .lsd-tier-bar, .lsd-tier > .lsd-tier-bar, .lsd-toc-sidebar > .lsd-tier-bar {
+      display: flex;
+      flex: none;
+      align-items: stretch;
+      min-height: var(--lsd-header-height);
+      margin: 0;
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--lsd-primary-fg);
+      background: var(--lsd-primary);
+    }
+    // Not nested: each needs the specificity of the most specific bar.
+    :is(.lsd-tier-bar, .lsd-tier > .lsd-tier-bar, .lsd-toc-sidebar > .lsd-tier-bar) :is(a, span) {
+      flex: 1;
+      align-self: center;
+      min-width: 0;
+      padding: 0.5rem 0.75rem 0.5rem 0;
+      font-size: inherit;
+      letter-spacing: normal;
+      text-transform: none;
+      overflow-wrap: anywhere;
+      color: inherit;
+    }
+    :is(.lsd-tier-bar, .lsd-tier > .lsd-tier-bar, .lsd-toc-sidebar > .lsd-tier-bar) :is(.lsd-tier-open, .lsd-tier-back):hover {
+      background: rgb(255 255 255 / 0.12);
+    }
+    .lsd-nav > .lsd-tier-bar { align-items: center; padding: 0.5rem 1rem; }
+
+    // The checkboxes are in their rows' flow, so that the focus scrolls to
+    // them. It is drawn around the label that is to be seen.
+    .lsd-tier-toggle {
+      display: block;
+      flex: none;
+      width: 1px;
+      height: 1px;
+      margin: 0 -1px 0 0;
+      appearance: none;
+      opacity: 0;
+      pointer-events: none;
+    }
+    .lsd-tier-toggle:focus-visible:not(:checked) + .lsd-tier-open,
+    .lsd-tier-toggle:checked:focus-visible ~ .lsd-tier > .lsd-tier-bar > .lsd-tier-back,
+    .lsd-drawer:has(#lsd-contents:checked:focus-visible) .lsd-toc-title > .lsd-tier-back {
+      outline: 2px solid currentColor;
+      outline-offset: -4px;
+    }
+  }
+
+  // From 60em the contents are the column on the right, unless they are in
+  // the navigation: as if this layer did not have them.
+  @media screen and (60em <= width < 76.25em) {
+    .lsd-layout:not(:has(.lsd-nav lsd-toc)) {
+      & :is(lsd-toc, lsd-toc *):not(#lsd-1):not(#lsd-2) { all: revert-layer; }
+      & :is(.lsd-nav-page, #lsd-contents, .lsd-tier-open[for="lsd-contents"]):not(#lsd-1):not(#lsd-2) { display: none; }
+      .lsd-drawer-toggle:checked ~ & .lsd-drawer:has(#lsd-contents) { --lsd-menu-pages: visible; }
+    }
+  }
+
+  // Below 60em they are in the menu, over the navigation, or alone.
+  @media screen and (width < 60em) {
+    .lsd-layout:not(:has(.lsd-nav lsd-toc)) {
+      & .lsd-drawer {
+        display: block;
+        position: fixed;
+        inset: 0 auto 0 0;
+        z-index: 30;
+        width: min(17rem, 85vw);
+        overflow: clip;
+        font-size: 0.875rem;
+        line-height: 1.4;
+        background: var(--lsd-bg);
+        box-shadow: 0 0 1rem rgb(0 0 0 / 0.3);
+        transform: translateX(-105%);
+        visibility: hidden;
+        transition: transform 250ms, visibility 250ms;
+      }
+      .lsd-drawer-toggle:checked ~ & .lsd-drawer { transform: none; visibility: visible; }
+      .lsd-drawer-toggle ~ & .lsd-nav {
+        position: absolute;
+        inset: 0;
+        z-index: auto;
+        width: auto;
+        box-shadow: none;
+        transform: none;
+        visibility: inherit;
+        transition: none;
+      }
+      & .lsd-nav-page { display: flex; }
+      .lsd-drawer-toggle:checked ~ & .lsd-drawer:not(:has(.lsd-nav)) { --lsd-menu-contents: visible; }
+      & .lsd-drawer:not(:has(.lsd-nav)) .lsd-toc-sidebar { transform: none; }
+      & .lsd-drawer:not(:has(.lsd-nav)) .lsd-toc-title { padding: 0.5rem 1rem; }
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .lsd-drawer, .lsd-drawer :is(nav, ul, .lsd-tier, .lsd-tier-bar) { transition: none !important; }
+  }
+}
