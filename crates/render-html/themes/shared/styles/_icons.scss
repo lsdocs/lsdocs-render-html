@@ -1,0 +1,51 @@
+@use "sass:list";
+
+// The icons of admonitions, drawn for lsdocs (24 by 24, filled). A mask uses
+// only their shape.
+$shapes: (
+  note: "M4 3h11l5 5v13H4zm10 1.5V9h4.5zM7 12v1.5h10V12zm0 3.5V17h7v-1.5z",
+  info: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-1.25 5h2.5v2.5h-2.5zm0 4h2.5v6h-2.5z",
+  tip: "M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2zM9 19h6v1.5a1.5 1.5 0 0 1-1.5 1.5h-3A1.5 1.5 0 0 1 9 20.5z",
+  check: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-1.5 14.5L6 12l1.75-1.75 2.75 2.75 5.75-5.75L18 9z",
+  question: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-1.25 14.5h2.5V19h-2.5zM12 5a4 4 0 0 1 2.2 7.35c-.8.53-.95.9-.95 1.65v.5h-2.5V14c0-1.6.7-2.45 1.85-3.2A1.5 1.5 0 1 0 10.5 9H8a4 4 0 0 1 4-4z",
+  warning: "M12 2 1 21h22zm-1.25 7h2.5v5.5h-2.5zm0 7.5h2.5V19h-2.5z",
+  cross: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm3.5 5L17 8.5 13.5 12l3.5 3.5-1.5 1.5-3.5-3.5L8.5 17 7 15.5l3.5-3.5L7 8.5 8.5 7l3.5 3.5z",
+  list: "M3 4h3v3H3zm5 .5h13v2H8zM3 10.5h3v3H3zm5 .5h13v2H8zM3 17h3v3H3zm5 .5h13v2H8z",
+);
+
+// The kinds that have an icon other than `note`.
+$kinds: (
+  list: (abstract, summary, example, todo),
+  info: (info, important, attention),
+  tip: (tip, hint),
+  check: (success, versionadded),
+  question: (question),
+  warning: (warning, caution, versionchanged, danger),
+  cross: (failure, error, deprecated, bug),
+);
+
+// An image of a shape, for a custom property.
+@function image($path) {
+  @return "url('data:image/svg+xml;utf8,<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><path d=\"#{$path}\"/></svg>')";
+}
+
+// The properties `--<prefix>-<shape>`.
+@mixin shapes($prefix) {
+  @each $name, $path in $shapes {
+    --#{$prefix}-#{$name}: #{image($path)};
+  }
+}
+
+// In an admonition's rule: the icon of its kind, `--lsd-kind-icon`.
+@mixin kinds($prefix) {
+  --lsd-kind-icon: var(--#{$prefix}-note);
+  @each $name, $kinds in $kinds {
+    $selectors: ();
+    @each $kind in $kinds {
+      $selectors: list.append($selectors, "&[data-kind=\"#{$kind}\"]", comma);
+    }
+    #{$selectors} {
+      --lsd-kind-icon: var(--#{$prefix}-#{$name});
+    }
+  }
+}

@@ -1,0 +1,46 @@
+@use "breakpoints";
+
+// Below 76.25em the navigation is in the menu, and below 60em the
+// contents too (menu).
+@include breakpoints.screen-below(breakpoints.$menu) {
+  .lsd-layout {
+    grid-template-columns: minmax(0, 1fr) var(--lsd-sidebar);
+    grid-template-areas: "main toc";
+  }
+  .lsd-layout:has(.lsd-nav lsd-toc) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "main";
+  }
+  .lsd-drawer-button { display: grid; }
+  .lsd-drawer-toggle { visibility: visible; }
+  body:not(:has(.lsd-nav)) .lsd-drawer-button { display: none; }
+  body:not(:has(.lsd-nav)) .lsd-drawer-toggle { visibility: hidden; }
+  .lsd-drawer-toggle:checked ~ .lsd-layout:has(.lsd-nav) .lsd-overlay {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 25;
+    background: rgb(0 0 0 / 0.5);
+    cursor: pointer;
+  }
+  body:has(.lsd-nav):has(.lsd-drawer-toggle:checked) { overflow: hidden; }
+}
+@include breakpoints.screen-below(breakpoints.$toc) {
+  .lsd-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "main";
+  }
+  body:not(:has(.lsd-nav)) .lsd-drawer-button { display: grid; }
+  body:not(:has(.lsd-nav)) .lsd-drawer-toggle { visibility: visible; }
+  .lsd-drawer-toggle:checked ~ .lsd-layout .lsd-overlay {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 25;
+    background: rgb(0 0 0 / 0.5);
+    cursor: pointer;
+  }
+  body:has(.lsd-drawer-toggle:checked) { overflow: hidden; }
+  .lsd-main { padding-top: 1rem; }
+  .lsd-article h1 { font-size: 1.75em; }
+}

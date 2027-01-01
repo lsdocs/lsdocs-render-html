@@ -393,51 +393,39 @@ h5:hover .lsd-anchor, h6:hover .lsd-anchor, .lsd-anchor:focus {
 
 .lsd-admonition {
   --lsd-kind: var(--accent);
-  --lsd-kind-icon: var(--icon-note);
   margin: 1rem 0;
   padding: 0.5rem 1rem;
   background: var(--soft);
   border-left: 4px solid var(--lsd-kind);
   border-radius: 6px;
+  --lsd-kind-icon: var(--icon-note);
+}
+.lsd-admonition[data-kind=abstract], .lsd-admonition[data-kind=summary], .lsd-admonition[data-kind=example], .lsd-admonition[data-kind=todo] {
+  --lsd-kind-icon: var(--icon-list);
+}
+.lsd-admonition[data-kind=info], .lsd-admonition[data-kind=important], .lsd-admonition[data-kind=attention] {
+  --lsd-kind-icon: var(--icon-info);
+}
+.lsd-admonition[data-kind=tip], .lsd-admonition[data-kind=hint] {
+  --lsd-kind-icon: var(--icon-tip);
+}
+.lsd-admonition[data-kind=success], .lsd-admonition[data-kind=versionadded] {
+  --lsd-kind-icon: var(--icon-check);
+}
+.lsd-admonition[data-kind=question] {
+  --lsd-kind-icon: var(--icon-question);
+}
+.lsd-admonition[data-kind=warning], .lsd-admonition[data-kind=caution], .lsd-admonition[data-kind=versionchanged], .lsd-admonition[data-kind=danger] {
+  --lsd-kind-icon: var(--icon-warning);
+}
+.lsd-admonition[data-kind=failure], .lsd-admonition[data-kind=error], .lsd-admonition[data-kind=deprecated], .lsd-admonition[data-kind=bug] {
+  --lsd-kind-icon: var(--icon-cross);
 }
 
 .lsd-admonition:is([data-kind=important], [data-kind=warning], [data-kind=caution],
 [data-kind=danger], [data-kind=error], [data-kind=failure],
 [data-kind=bug]) {
   --lsd-kind: var(--hl-keyword);
-}
-
-.lsd-admonition:is([data-kind=abstract], [data-kind=summary], [data-kind=example],
-[data-kind=todo]) {
-  --lsd-kind-icon: var(--icon-list);
-}
-
-.lsd-admonition:is([data-kind=info], [data-kind=important],
-[data-kind=attention]) {
-  --lsd-kind-icon: var(--icon-info);
-}
-
-.lsd-admonition:is([data-kind=tip], [data-kind=hint]) {
-  --lsd-kind-icon: var(--icon-tip);
-}
-
-.lsd-admonition:is([data-kind=success],
-[data-kind=versionadded]) {
-  --lsd-kind-icon: var(--icon-check);
-}
-
-.lsd-admonition[data-kind=question] {
-  --lsd-kind-icon: var(--icon-question);
-}
-
-.lsd-admonition:is([data-kind=warning], [data-kind=caution], [data-kind=versionchanged],
-[data-kind=danger]) {
-  --lsd-kind-icon: var(--icon-warning);
-}
-
-.lsd-admonition:is([data-kind=failure], [data-kind=error], [data-kind=deprecated],
-[data-kind=bug]) {
-  --lsd-kind-icon: var(--icon-cross);
 }
 
 summary.lsd-admonition-title {

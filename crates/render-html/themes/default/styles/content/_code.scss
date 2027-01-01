@@ -1,0 +1,120 @@
+@use "hidden";
+
+// Code.
+code, pre, kbd, samp { font-family: var(--lsd-font-code); }
+code {
+  padding: 0.1em 0.3em;
+  font-size: 0.85em;
+  color: var(--lsd-code-fg);
+  background: var(--lsd-code-bg);
+  border-radius: 0.2rem;
+  overflow-wrap: break-word;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+a code { color: inherit; }
+pre {
+  margin: 0;
+  padding: var(--lsd-code-pad) 1.2em;
+  overflow-x: auto;
+  font-size: 0.85em;
+  line-height: 1.5;
+  color: var(--lsd-code-fg);
+  background: var(--lsd-code-bg);
+  border-radius: var(--lsd-radius);
+  tab-size: 4;
+  scrollbar-width: thin;
+
+  & code { padding: 0; font-size: inherit; background: none; border-radius: 0; }
+}
+lsd-copy { display: block; position: relative; margin-block: 0 1em; }
+// The copy button (the theme's script adds it): shown on hover and
+// focus, always where nothing hovers.
+.lsd-copy-button {
+  position: absolute;
+  top: 0.4em;
+  right: 0.4em;
+  display: grid;
+  place-items: center;
+  width: 1.9rem;
+  height: 1.9rem;
+  padding: 0;
+  color: var(--lsd-fg-faint);
+  background: var(--lsd-code-bg);
+  border: 0;
+  border-radius: var(--lsd-radius);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 125ms, color 125ms;
+
+  & .lsd-icon { width: 1.1rem; height: 1.1rem; }
+  lsd-copy:is(:hover, :focus-within) &, &.lsd-copied { opacity: 1; }
+  &:is(:hover, :focus-visible) { color: var(--lsd-accent); }
+  &.lsd-copied { color: var(--lsd-link); }
+  @media (hover: none) { opacity: 1; }
+}
+.lsd-copy-status {
+  @include hidden.visually-hidden;
+}
+.lsd-code {
+  margin: 0 0 1em;
+
+  lsd-copy > & { margin: 0; }
+  // Emphasized lines and line numbers (the theme's script draws them
+  // from `data-lines` and `data-linenos`).
+  & > pre, & > .lsd-linenos {
+    background-image: var(--lsd-code-lines, none);
+    background-attachment: local;
+  }
+  &:has(> .lsd-linenos) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+
+    & > pre { border-start-start-radius: 0; border-end-start-radius: 0; padding-inline-start: 0.8em; }
+    & > .lsd-code-title { grid-column: 1 / -1; }
+  }
+  // The title bar above the code: the caption or `title=`; with
+  // both, the title in `strong` and the caption under it.
+  & > .lsd-code-title {
+    padding: 0.45em 3.2em 0.45em 1.4em;
+    font-family: var(--lsd-font-code);
+    font-size: 0.75em;
+    font-weight: 700;
+    color: var(--lsd-fg-muted);
+    background: var(--lsd-bg-soft);
+    border-bottom: 1px solid var(--lsd-border);
+    border-start-start-radius: var(--lsd-radius);
+    border-start-end-radius: var(--lsd-radius);
+    overflow-wrap: anywhere;
+
+    & > p { margin: 0.2em 0 0; font-family: var(--lsd-font-text); font-weight: 400; }
+  }
+  & > .lsd-code-title ~ :is(pre, .lsd-linenos) {
+    border-start-start-radius: 0;
+    border-start-end-radius: 0;
+  }
+  & > .lsd-linenos {
+    padding: var(--lsd-code-pad) 0.6em var(--lsd-code-pad) 1em;
+    font-family: var(--lsd-font-code);
+    font-size: 0.85em;
+    line-height: 1.5;
+    white-space: pre;
+    text-align: right;
+    color: var(--lsd-fg-faint);
+    background-color: var(--lsd-code-bg);
+    border-start-start-radius: var(--lsd-radius);
+    border-end-start-radius: var(--lsd-radius);
+    border-inline-end: 1px solid var(--lsd-border);
+    user-select: none;
+  }
+}
+
+.hl-comment { color: var(--lsd-hl-comment); font-style: italic; }
+.hl-keyword, .hl-storage { color: var(--lsd-hl-keyword); }
+.hl-invalid { color: var(--lsd-hl-invalid); }
+.hl-string { color: var(--lsd-hl-string); }
+.hl-constant, .hl-support, .hl-attribute-name { color: var(--lsd-hl-constant); }
+.hl-entity.hl-name, .hl-variable.hl-function { color: var(--lsd-hl-name); }
+.hl-entity.hl-name.hl-tag { color: var(--lsd-hl-tag); }
+.hl-variable.hl-parameter { color: var(--lsd-hl-param); }
+.hl-markup.hl-heading { color: var(--lsd-hl-keyword); font-weight: 700; }

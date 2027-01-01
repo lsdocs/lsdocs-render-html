@@ -1,0 +1,22 @@
+// An image (a custom property has it) in the color of the background.
+// Without `exact`, browsers leave out backgrounds when they print.
+@mixin mask($image, $print: true) {
+  -webkit-mask: var($image) center / contain no-repeat;
+  mask: var($image) center / contain no-repeat;
+  @if $print {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
+
+// For print: the mask reaches past what is painted, or Chrome leaves a thin
+// line at its edge. After `mask`, which resets the origin; it sets the
+// margin and the padding, so an element with a margin needs it again, less 1px.
+@mixin print-edge {
+  box-sizing: content-box;
+  padding: 1px;
+  margin: -1px;
+  background-clip: content-box;
+  -webkit-mask-origin: content-box;
+  mask-origin: content-box;
+}

@@ -1,0 +1,62 @@
+// The table of contents' element only adds behavior.
+lsd-toc { display: contents; }
+
+// The drawer's switch: a checkbox, visually hidden, and its label in the
+// header. Where the label is hidden, so is the checkbox, which then
+// takes no focus.
+.lsd-drawer-toggle {
+  position: fixed;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+  visibility: hidden;
+}
+.lsd-drawer-button {
+  display: none;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  margin-left: -0.5rem;
+  border-radius: 50%;
+  cursor: pointer;
+
+  &:hover { background: rgb(255 255 255 / 0.12); }
+  .lsd-drawer-toggle:focus-visible ~ .lsd-header & {
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
+  }
+}
+.lsd-overlay { display: none; }
+
+// Layout: navigation, page, table of contents.
+.lsd-layout {
+  display: grid;
+  grid-template-columns: var(--lsd-sidebar) minmax(0, 1fr) var(--lsd-sidebar);
+  grid-template-areas: "nav main toc";
+  column-gap: 2rem;
+  max-width: var(--lsd-width);
+  min-height: calc(100vh - var(--lsd-header-height) - 4rem);
+  margin: 0 auto;
+  padding-inline: var(--lsd-gutter);
+}
+.lsd-drawer { display: contents; }
+.lsd-main { grid-area: main; min-width: 0; padding: 1.5rem 0 3rem; }
+.lsd-nav, .lsd-toc-sidebar {
+  position: sticky;
+  top: var(--lsd-header-height);
+  align-self: start;
+  max-height: calc(100vh - var(--lsd-header-height));
+  overflow-y: auto;
+  padding: 1.5rem 0.25rem 1.5rem 0;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+
+  &:is(:hover, :focus-within) { scrollbar-color: var(--lsd-fg-faint) transparent; }
+
+  & ul { margin: 0; padding: 0; list-style: none; }
+  & li { margin: 0; }
+  & a, & span { display: block; padding: 0.3rem 0; }
+}

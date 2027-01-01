@@ -1,5 +1,8 @@
 /* plain.css of lsdocs' theme `plain`. Made from styles/ by `nur gen theme`: do not edit. */
 
+@use "shared/styles/icons";
+@use "shared/styles/mask";
+
 :root {
   --fg: #1f2328; --muted: #59636e; --bg: #ffffff; --soft: #f6f8fa;
   --border: #d1d9e0; --accent: #0969da;
@@ -88,44 +91,20 @@ img { max-width: 100%; }
 h1:hover .lsd-anchor, h2:hover .lsd-anchor, h3:hover .lsd-anchor, h4:hover .lsd-anchor,
 h5:hover .lsd-anchor, h6:hover .lsd-anchor, .lsd-anchor:focus { opacity: 1; }
 .lsd-ii { display: inline-block; height: 1em; width: calc(1em * var(--lsd-ii-ratio, 1));
-  vertical-align: -0.125em; background: currentColor; -webkit-mask: var(--lsd-ii) center / contain no-repeat;
-  mask: var(--lsd-ii) center / contain no-repeat; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-// The icons of admonitions; a mask uses only their shape.
-:root {
-  --icon-note: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 3h11l5 5v13H4zm10 1.5V9h4.5zM7 12v1.5h10V12zm0 3.5V17h7v-1.5z"/></svg>');
-  --icon-info: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-1.25 5h2.5v2.5h-2.5zm0 4h2.5v6h-2.5z"/></svg>');
-  --icon-tip: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2zM9 19h6v1.5a1.5 1.5 0 0 1-1.5 1.5h-3A1.5 1.5 0 0 1 9 20.5z"/></svg>');
-  --icon-check: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-1.5 14.5L6 12l1.75-1.75 2.75 2.75 5.75-5.75L18 9z"/></svg>');
-  --icon-question: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-1.25 14.5h2.5V19h-2.5zM12 5a4 4 0 0 1 2.2 7.35c-.8.53-.95.9-.95 1.65v.5h-2.5V14c0-1.6.7-2.45 1.85-3.2A1.5 1.5 0 1 0 10.5 9H8a4 4 0 0 1 4-4z"/></svg>');
-  --icon-warning: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 2 1 21h22zm-1.25 7h2.5v5.5h-2.5zm0 7.5h2.5V19h-2.5z"/></svg>');
-  --icon-cross: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm3.5 5L17 8.5 13.5 12l3.5 3.5-1.5 1.5-3.5-3.5L8.5 17 7 15.5l3.5-3.5L7 8.5 8.5 7l3.5 3.5z"/></svg>');
-  --icon-list: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 4h3v3H3zm5 .5h13v2H8zM3 10.5h3v3H3zm5 .5h13v2H8zM3 17h3v3H3zm5 .5h13v2H8z"/></svg>');
-}
-.lsd-admonition { --lsd-kind: var(--accent); --lsd-kind-icon: var(--icon-note);
+  vertical-align: -0.125em; background: currentColor; @include mask.mask(--lsd-ii); }
+:root { @include icons.shapes("icon"); }
+.lsd-admonition { --lsd-kind: var(--accent);
   margin: 1rem 0; padding: 0.5rem 1rem;
-  background: var(--soft); border-left: 4px solid var(--lsd-kind); border-radius: 6px; }
+  background: var(--soft); border-left: 4px solid var(--lsd-kind); border-radius: 6px;
+  @include icons.kinds("icon"); }
 .lsd-admonition:is([data-kind="important"], [data-kind="warning"], [data-kind="caution"],
   [data-kind="danger"], [data-kind="error"], [data-kind="failure"],
   [data-kind="bug"]) { --lsd-kind: var(--hl-keyword); }
-.lsd-admonition:is([data-kind="abstract"], [data-kind="summary"], [data-kind="example"],
-  [data-kind="todo"]) { --lsd-kind-icon: var(--icon-list); }
-.lsd-admonition:is([data-kind="info"], [data-kind="important"],
-  [data-kind="attention"]) { --lsd-kind-icon: var(--icon-info); }
-.lsd-admonition:is([data-kind="tip"], [data-kind="hint"]) { --lsd-kind-icon: var(--icon-tip); }
-.lsd-admonition:is([data-kind="success"],
-  [data-kind="versionadded"]) { --lsd-kind-icon: var(--icon-check); }
-.lsd-admonition[data-kind="question"] { --lsd-kind-icon: var(--icon-question); }
-.lsd-admonition:is([data-kind="warning"], [data-kind="caution"], [data-kind="versionchanged"],
-  [data-kind="danger"]) { --lsd-kind-icon: var(--icon-warning); }
-.lsd-admonition:is([data-kind="failure"], [data-kind="error"], [data-kind="deprecated"],
-  [data-kind="bug"]) { --lsd-kind-icon: var(--icon-cross); }
 summary.lsd-admonition-title { cursor: pointer; }
 // In the line, so that it comes after the marker of one that folds.
 .lsd-admonition-title::before { content: ""; display: inline-block; width: 1em; height: 1em;
   margin-inline-end: 0.4em; vertical-align: -0.125em; background: var(--lsd-kind);
-  -webkit-mask: var(--lsd-kind-icon) center / contain no-repeat;
-  mask: var(--lsd-kind-icon) center / contain no-repeat;
-  -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  @include mask.mask(--lsd-kind-icon); }
 // Forced colors take every background but the system's.
 @media (forced-colors: active) {
   .lsd-ii, .lsd-admonition-title::before { background: CanvasText; }
@@ -134,9 +113,7 @@ summary.lsd-admonition-title { cursor: pointer; }
 @media not print { :not([open]) > summary.lsd-admonition-title { margin-bottom: 0; } }
 @media print {
   .lsd-admonition::details-content { content-visibility: visible; }
-  // The mask reaches past what is painted, or Chrome leaves a thin line at its edge.
-  .lsd-ii, .lsd-admonition-title::before { box-sizing: content-box; padding: 1px; margin: -1px;
-    background-clip: content-box; -webkit-mask-origin: content-box; mask-origin: content-box; }
+  .lsd-ii, .lsd-admonition-title::before { @include mask.print-edge; }
   .lsd-admonition-title::before { margin-inline-end: calc(0.4em - 1px); }
 }
 .lsd-admonition > :last-child { margin-bottom: 0; }

@@ -1,0 +1,76 @@
+// Prose.
+.lsd-article {
+  overflow-wrap: break-word;
+  // Holds floated images and figures.
+  display: flow-root;
+
+  & :is(h1, h2, h3, h4, h5, h6) {
+    line-height: 1.3;
+    scroll-margin-top: 4.5rem;
+  }
+  & h1 {
+    margin: 0 0 1.25em;
+    font-size: 2em;
+    font-weight: 300;
+    letter-spacing: -0.01em;
+    color: var(--lsd-fg-muted);
+  }
+  & h2 { margin: 1.6em 0 0.64em; font-size: 1.5625em; font-weight: 300; letter-spacing: -0.01em; }
+  & h3 { margin: 1.6em 0 0.8em; font-size: 1.25em; font-weight: 400; letter-spacing: -0.01em; }
+  & h4 { margin: 1em 0; font-size: 1em; font-weight: 700; }
+  & :is(h5, h6) { margin: 1.25em 0; font-size: 0.8em; font-weight: 700; color: var(--lsd-fg-muted); }
+  & h5 { text-transform: uppercase; }
+  & :is(p, ul, ol, dl, blockquote, figure, pre) { margin-block: 0 1em; }
+  & :is(ul, ol) { padding-left: 1.6em; }
+  & li { margin-block: 0.25em; }
+  & li > :is(ul, ol) { margin-block: 0.25em 0; }
+  & li > p { margin-block: 0.5em; }
+  & hr { margin: 1.5em 0; border: 0; border-top: 1px solid var(--lsd-border); }
+  & img { max-width: 100%; height: auto; }
+  & mark { background: var(--lsd-mark); color: inherit; }
+  & kbd {
+    padding: 0 0.3em;
+    font-family: var(--lsd-font-code);
+    font-size: 0.85em;
+    border: 1px solid var(--lsd-border);
+    border-bottom-width: 2px;
+    border-radius: var(--lsd-radius);
+    background: var(--lsd-bg-soft);
+  }
+  & blockquote {
+    padding-left: 0.8rem;
+    color: var(--lsd-fg-muted);
+    border-left: 0.2rem solid var(--lsd-fg-faint);
+  }
+  & input[type="checkbox"] { margin: 0 0.4em 0 -1.4em; vertical-align: -0.1em; }
+  & li:has(> input[type="checkbox"]:first-child) { list-style: none; }
+}
+
+a {
+  color: var(--lsd-link);
+  text-decoration: none;
+  transition: color 125ms;
+
+  &:is(:hover, :focus-visible) { color: var(--lsd-accent); }
+}
+.lsd-article a:not(.lsd-anchor, .lsd-button) {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+  text-underline-offset: 0.2em;
+}
+:focus-visible {
+  outline: 2px solid var(--lsd-accent);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+// Heading anchors.
+.lsd-anchor {
+  margin-left: 0.4em;
+  color: var(--lsd-fg-faint);
+  opacity: 0;
+  transition: opacity 125ms, color 125ms;
+
+  :is(h1, h2, h3, h4, h5, h6):hover > &, &:focus-visible { opacity: 1; }
+  &:hover { color: var(--lsd-accent); }
+}

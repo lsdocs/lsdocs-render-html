@@ -1,0 +1,38 @@
+:root {
+  --lsd-header-height: 3rem;
+  --lsd-width: 80rem;
+  --lsd-sidebar: 15rem;
+  --lsd-gutter: 1rem;
+}
+
+html { scroll-padding-top: calc(var(--lsd-header-height) + 1rem); }
+
+.lsd-icon {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: none;
+  vertical-align: middle;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+img.lsd-icon { object-fit: contain; }
+// Brand marks are filled shapes, not strokes.
+.lsd-icon-brand { fill: currentColor; stroke: none; }
+
+// Skip link: shown when focused.
+.lsd-skip {
+  position: fixed;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 40;
+  padding: 0.5rem 1rem;
+  color: var(--lsd-primary-fg);
+  background: var(--lsd-primary);
+  border-radius: var(--lsd-radius);
+  transform: translateY(-200%);
+
+  &:focus-visible { transform: none; color: var(--lsd-primary-fg); }
+}

@@ -1,0 +1,259 @@
+@use "breakpoints";
+
+// The menu: the navigation and the page's contents below 76.25em, as high
+// as the window. It shows one list at a time: each section's is a tier,
+// which its checked checkbox slides over the list it is in.
+//
+// What is not shown is hidden (`visibility`), so that nothing in it takes
+// the focus. Two properties say what of the menu may show: the lists of
+// pages, or the page's contents. Two more say after how long each takes
+// effect: what is to be hidden once it has slid away, what is to be shown
+// at once, or a checkbox in it would lose the focus.
+//
+// A tier fills the nearest one above it. The lists and rows in between are
+// not positioned: they would cut it off.
+@include breakpoints.screen-below(breakpoints.$menu) {
+  .lsd-drawer {
+    --lsd-menu-pages: hidden;
+    --lsd-menu-contents: hidden;
+    --lsd-menu-pages-after: 250ms;
+    --lsd-menu-contents-after: 250ms;
+
+    .lsd-drawer-toggle:checked ~ .lsd-layout & {
+      --lsd-menu-pages: visible;
+      --lsd-menu-pages-after: 0s;
+    }
+    .lsd-drawer-toggle:checked ~ .lsd-layout &:has(#lsd-contents:checked) {
+      --lsd-menu-pages: hidden;
+      --lsd-menu-pages-after: 250ms;
+      --lsd-menu-contents: visible;
+      --lsd-menu-contents-after: 0s;
+    }
+  }
+  // A page whose theme draws no contents has no button for them.
+  .lsd-drawer:not(:has(.lsd-toc-sidebar)) :is(#lsd-contents, .lsd-tier-open[for="lsd-contents"], .lsd-nav-page) {
+    display: none;
+  }
+
+  // The panel.
+  .lsd-nav {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 30;
+    display: flex;
+    flex-direction: column;
+    align-self: stretch;
+    width: min(17rem, 85vw);
+    max-height: none;
+    padding: 0;
+    overflow: clip;
+    background: var(--lsd-bg);
+    box-shadow: 0 0 1rem rgb(0 0 0 / 0.3);
+    transform: translateX(-105%);
+    visibility: hidden;
+    transition: transform 250ms, visibility 250ms;
+
+    .lsd-drawer-toggle:checked ~ .lsd-layout & { transform: none; visibility: visible; }
+  }
+
+  // The tiers.
+  .lsd-tier, .lsd-toc-sidebar {
+    position: absolute;
+    inset: 0;
+    align-self: stretch;
+    display: flex;
+    flex-direction: column;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    overflow: clip;
+    font-size: inherit;
+    background: var(--lsd-bg);
+    border: 0;
+    transform: translateX(100%);
+    visibility: hidden;
+    transition: transform 250ms, visibility 0s 250ms;
+  }
+  .lsd-tier-toggle:checked ~ .lsd-tier,
+  .lsd-drawer:has(#lsd-contents:checked) .lsd-toc-sidebar { transform: none; }
+  .lsd-nav > :is(ul, .lsd-tier-bar), .lsd-tier-toggle:checked ~ .lsd-tier {
+    visibility: var(--lsd-menu-pages);
+    transition: transform 250ms, visibility 0s var(--lsd-menu-pages-after);
+  }
+  .lsd-toc-sidebar, .lsd-tier-toggle:checked ~ .lsd-toc-items {
+    visibility: var(--lsd-menu-contents);
+    transition: transform 250ms, visibility 0s var(--lsd-menu-contents-after);
+  }
+  // One with an open one in it is covered.
+  :is(.lsd-nav, .lsd-nav-section > .lsd-tier):has(> ul > .lsd-nav-section > .lsd-tier-toggle:checked) > :is(ul, .lsd-tier-bar),
+  :is(.lsd-toc-sidebar, .lsd-toc-items):has(.lsd-tier-toggle:checked) > :is(ul, .lsd-tier-bar) {
+    visibility: hidden;
+    transition: visibility 0s 250ms;
+  }
+  // The checkbox of the tier that is shown, which is in the one above,
+  // goes back.
+  .lsd-nav-section > .lsd-tier-toggle:checked:not(:has(~ .lsd-tier > ul > .lsd-nav-section > .lsd-tier-toggle:checked)) {
+    visibility: var(--lsd-menu-pages);
+  }
+  .lsd-toc-sidebar .lsd-tier-toggle:checked:not(:has(~ .lsd-tier .lsd-tier-toggle:checked)),
+  .lsd-drawer:not(:has(.lsd-toc-sidebar .lsd-tier-toggle:checked)) #lsd-contents:checked {
+    visibility: var(--lsd-menu-contents);
+  }
+
+  // Their lists.
+  .lsd-nav > ul, .lsd-tier > ul, .lsd-toc-sidebar > ul {
+    flex: 1;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .lsd-nav li, .lsd-toc-sidebar li {
+    display: flex;
+    flex-wrap: wrap;
+    border-bottom: 1px solid var(--lsd-border);
+  }
+  .lsd-nav-page { margin: 0; }
+  :is(.lsd-nav, .lsd-toc-sidebar) li > :is(a, span) {
+    flex: 1;
+    min-width: 0;
+    padding: 0.75rem 1rem;
+    overflow-wrap: anywhere;
+  }
+  // Headings in a heading: in the same list, indented.
+  .lsd-toc-sidebar li > ul {
+    flex: 0 0 100%;
+    padding-left: 1rem;
+    border-top: 1px solid var(--lsd-border);
+
+    & > li:last-child { border-bottom: 0; }
+  }
+
+  // The buttons at the end of a row, or as wide as it.
+  .lsd-tier-open, .lsd-tier-open:not(.lsd-tier-row), .lsd-tier-back {
+    display: grid;
+    place-items: center;
+    flex: none;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    cursor: pointer;
+    pointer-events: auto;
+  }
+  li > .lsd-tier-open {
+    color: var(--lsd-fg-muted);
+    border-left: 1px solid var(--lsd-border);
+
+    &:hover { color: var(--lsd-accent); background: var(--lsd-bg-soft); }
+  }
+  li > .lsd-tier-row, .lsd-tier-back:has(> span) {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    min-width: 0;
+    padding-right: 0.75rem;
+    border-left: 0;
+  }
+  .lsd-tier-row > span { flex: 1; min-width: 0; padding: 0.75rem 1rem; color: inherit; overflow-wrap: anywhere; }
+  .lsd-tier-row > .lsd-icon, .lsd-tier-back > .lsd-icon { display: block; }
+  .lsd-tier-back:has(> span) > .lsd-icon { margin-inline: 0.75rem; }
+
+  // The bars.
+  .lsd-tier-bar, .lsd-tier > .lsd-tier-bar, .lsd-toc-sidebar > .lsd-tier-bar {
+    display: flex;
+    flex: none;
+    align-items: stretch;
+    min-height: var(--lsd-header-height);
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--lsd-primary-fg);
+    background: var(--lsd-primary);
+  }
+  // Not nested: each needs the specificity of the most specific bar.
+  :is(.lsd-tier-bar, .lsd-tier > .lsd-tier-bar, .lsd-toc-sidebar > .lsd-tier-bar) :is(a, span) {
+    flex: 1;
+    align-self: center;
+    min-width: 0;
+    padding: 0.5rem 0.75rem 0.5rem 0;
+    font-size: inherit;
+    letter-spacing: normal;
+    text-transform: none;
+    overflow-wrap: anywhere;
+    color: inherit;
+  }
+  :is(.lsd-tier-bar, .lsd-tier > .lsd-tier-bar, .lsd-toc-sidebar > .lsd-tier-bar) :is(.lsd-tier-open, .lsd-tier-back):hover {
+    background: rgb(255 255 255 / 0.12);
+  }
+  .lsd-nav > .lsd-tier-bar { align-items: center; padding: 0.5rem 1rem; }
+
+  // The checkboxes are in their rows' flow, so that the focus scrolls to
+  // them. It is drawn around the label that is to be seen.
+  .lsd-tier-toggle {
+    display: block;
+    flex: none;
+    width: 1px;
+    height: 1px;
+    margin: 0 -1px 0 0;
+    appearance: none;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .lsd-tier-toggle:focus-visible:not(:checked) + .lsd-tier-open,
+  .lsd-tier-toggle:checked:focus-visible ~ .lsd-tier > .lsd-tier-bar > .lsd-tier-back,
+  .lsd-drawer:has(#lsd-contents:checked:focus-visible) .lsd-toc-title > .lsd-tier-back {
+    outline: 2px solid currentColor;
+    outline-offset: -4px;
+  }
+}
+
+// From 60em the contents are the column on the right, unless they are in
+// the navigation: as if this file did not have them.
+@media screen and (breakpoints.$toc <= width < breakpoints.$menu) {
+  .lsd-layout:not(:has(.lsd-nav lsd-toc)) {
+    & :is(lsd-toc, lsd-toc *):not(#lsd-1):not(#lsd-2) { all: revert-layer; }
+    & :is(.lsd-nav-page, #lsd-contents, .lsd-tier-open[for="lsd-contents"]):not(#lsd-1):not(#lsd-2) { display: none; }
+    .lsd-drawer-toggle:checked ~ & .lsd-drawer:has(#lsd-contents) { --lsd-menu-pages: visible; }
+  }
+}
+
+// Below 60em they are in the menu, over the navigation, or alone.
+@include breakpoints.screen-below(breakpoints.$toc) {
+  .lsd-layout:not(:has(.lsd-nav lsd-toc)) {
+    & .lsd-drawer {
+      display: block;
+      position: fixed;
+      inset: 0 auto 0 0;
+      z-index: 30;
+      width: min(17rem, 85vw);
+      overflow: clip;
+      font-size: 0.875rem;
+      line-height: 1.4;
+      background: var(--lsd-bg);
+      box-shadow: 0 0 1rem rgb(0 0 0 / 0.3);
+      transform: translateX(-105%);
+      visibility: hidden;
+      transition: transform 250ms, visibility 250ms;
+    }
+    .lsd-drawer-toggle:checked ~ & .lsd-drawer { transform: none; visibility: visible; }
+    .lsd-drawer-toggle ~ & .lsd-nav {
+      position: absolute;
+      inset: 0;
+      z-index: auto;
+      width: auto;
+      box-shadow: none;
+      transform: none;
+      visibility: inherit;
+      transition: none;
+    }
+    & .lsd-nav-page { display: flex; }
+    .lsd-drawer-toggle:checked ~ & .lsd-drawer:not(:has(.lsd-nav)) { --lsd-menu-contents: visible; }
+    & .lsd-drawer:not(:has(.lsd-nav)) .lsd-toc-sidebar { transform: none; }
+    & .lsd-drawer:not(:has(.lsd-nav)) .lsd-toc-title { padding: 0.5rem 1rem; }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lsd-drawer, .lsd-drawer :is(nav, ul, .lsd-tier, .lsd-tier-bar) { transition: none !important; }
+}
