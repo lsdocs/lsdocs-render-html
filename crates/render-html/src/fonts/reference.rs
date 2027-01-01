@@ -28,7 +28,7 @@ impl Reference {
     pub fn parse(text: &str) -> Result<Self, String> {
         let text = text.trim();
         if text.is_empty() {
-            return Err("is empty: write `system` for the fonts of the reader's system".into());
+            return Err("it is empty: write `system` for the fonts of the reader's system".into());
         }
         if let Some(font) = text.strip_prefix(PREFIX) {
             let (family, version) = font.rsplit_once('@').unwrap_or((font, ""));

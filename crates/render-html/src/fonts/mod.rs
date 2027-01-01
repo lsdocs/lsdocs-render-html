@@ -5,4 +5,5 @@
 //! the project.
 
 pub mod reference;
+pub mod source;
 pub mod stylesheet;

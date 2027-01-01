@@ -21,10 +21,13 @@ allow = [
 ]
 confidence-threshold = 0.9
 # The icon packs, whose licenses are for the icons: CC-BY-4.0's credit is
-# in each icon.
+# in each icon. Certificates are data, with a license for data. MPL-2.0 asks
+# for the source of that crate's own files, which are used as published.
 exceptions = [
     { crate = "fontawesome-free-pack", allow = ["CC-BY-4.0", "OFL-1.1"] },
     { crate = "simple-icons-pack", allow = ["CC0-1.0"] },
+    { crate = "option-ext", allow = ["MPL-2.0"] },
+    { crate = "webpki-root-certs", allow = ["CDLA-Permissive-2.0"] },
 ]
 
 [licenses.private]
