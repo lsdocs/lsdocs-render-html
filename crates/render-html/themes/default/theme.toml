@@ -4,6 +4,8 @@
 
 # The theme searches the site: render-html writes `_lsdocs/search.json`.
 search = true
+# The settings that name fonts, that of the text first.
+fonts = ["font_text", "font_code"]
 
 [settings]
 # The color scheme before the reader picks one: "auto" (the system's),
@@ -18,8 +20,8 @@ primary = "indigo"
 accent = "indigo"
 # Font family names for text and code; empty: the system's fonts. Nothing
 # is downloaded: load a web font with `extra_css`.
-font_text = ""
-font_code = ""
+font_text = "system"
+font_code = "system"
 # Paths from the site root (or URLs) of the header's logo and the favicon.
 logo = ""
 favicon = ""
