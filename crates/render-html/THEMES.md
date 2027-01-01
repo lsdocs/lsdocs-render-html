@@ -26,7 +26,8 @@ author likes.
 
 The `default` theme's `content.scss` and `theme.scss` list their parts, in
 `styles/content/` and `styles/theme/`, each about one topic. Its breakpoints
-are in `_breakpoints.scss`. `themes/shared/styles/` has what both themes
+are in `_breakpoints.scss`, and text for screen readers is in
+`_hidden.scss`. `themes/shared/styles/` has what both themes
 need: the admonitions' icons with the kinds that have each, and the mask
 that draws an icon.
 
@@ -36,6 +37,9 @@ A part is loaded by its path in the theme's `styles/`, or in `themes/`:
 @use "breakpoints";
 @use "shared/styles/icons";
 ```
+
+A part with the same name beside the one that loads it comes first, so give
+parts in different directories different names, or load them by a longer path.
 
 The sources are standard Sass: `@use`, no `@import`. What a site, a setting
 or the color scheme changes is a `--lsd-` property; a Sass variable is for

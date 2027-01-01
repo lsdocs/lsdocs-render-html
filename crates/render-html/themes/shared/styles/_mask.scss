@@ -10,7 +10,8 @@
 }
 
 // For print: the mask reaches past what is painted, or Chrome leaves a thin
-// line at its edge.
+// line at its edge. After `mask`, which resets the origin; it sets the
+// margin and the padding, so an element with a margin needs it again, less 1px.
 @mixin print-edge {
   box-sizing: content-box;
   padding: 1px;

@@ -176,7 +176,7 @@ def theme-compile [src: string, out: string]: nothing -> nothing {
 # `<out>/<theme>/assets/<name>.css` (`out`: a fresh directory; Node.js on
 # PATH). Partials (`_<name>.scss`) are left out: others load them, by their
 # path in the theme's `styles/` or in `themes/`, since on Windows sasso does
-# not find them by their path from the file that loads them. It is the sasso
+# not find them by their path from the file it compiles. It is the sasso
 # of `src`, as WebAssembly, the same on every platform.
 def theme-compile-styles [src: string, themes: string, out: string]: nothing -> nothing {
     let sasso = $src | path join node_modules sasso cli.mjs

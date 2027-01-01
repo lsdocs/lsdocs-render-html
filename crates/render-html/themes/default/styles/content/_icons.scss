@@ -9,3 +9,11 @@
   background: currentColor;
   @include mask.mask(--lsd-ii);
 }
+// Forced colors take every background but the system's.
+@media (forced-colors: active) {
+  .lsd-ii { background: CanvasText; }
+  a .lsd-ii { background: LinkText; }
+}
+@media print {
+  .lsd-ii { @include mask.print-edge; }
+}

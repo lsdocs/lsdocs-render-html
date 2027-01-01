@@ -81,12 +81,11 @@ summary.lsd-admonition-title {
 }
 // Forced colors take every background but the system's.
 @media (forced-colors: active) {
-  .lsd-ii, .lsd-admonition-title::before, summary.lsd-admonition-title::after { background: CanvasText; }
-  a .lsd-ii { background: LinkText; }
+  .lsd-admonition-title::before, summary.lsd-admonition-title::after { background: CanvasText; }
 }
 @media print {
   .lsd-admonition::details-content { content-visibility: visible; }
-  .lsd-ii, .lsd-admonition-title::before { @include mask.print-edge; }
+  .lsd-admonition-title::before { @include mask.print-edge; }
   summary.lsd-admonition-title::after { display: none; }
 }
 :root {

@@ -527,6 +527,25 @@
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
+
+  @media (forced-colors: active) {
+    .lsd-ii {
+      background: CanvasText;
+    }
+    a .lsd-ii {
+      background: LinkText;
+    }
+  }
+  @media print {
+    .lsd-ii {
+      box-sizing: content-box;
+      padding: 1px;
+      margin: -1px;
+      background-clip: content-box;
+      -webkit-mask-origin: content-box;
+      mask-origin: content-box;
+    }
+  }
   .lsd-admonition {
     --lsd-kind: #448aff;
     margin: 1.5em 0;
@@ -680,18 +699,15 @@
     }
   }
   @media (forced-colors: active) {
-    .lsd-ii, .lsd-admonition-title::before, summary.lsd-admonition-title::after {
+    .lsd-admonition-title::before, summary.lsd-admonition-title::after {
       background: CanvasText;
-    }
-    a .lsd-ii {
-      background: LinkText;
     }
   }
   @media print {
     .lsd-admonition::details-content {
       content-visibility: visible;
     }
-    .lsd-ii, .lsd-admonition-title::before {
+    .lsd-admonition-title::before {
       box-sizing: content-box;
       padding: 1px;
       margin: -1px;

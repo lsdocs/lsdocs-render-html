@@ -209,7 +209,7 @@
 }
 
 // From 60em the contents are the column on the right, unless they are in
-// the navigation: as if this layer did not have them.
+// the navigation: as if this file did not have them.
 @media screen and (breakpoints.$toc <= width < breakpoints.$menu) {
   .lsd-layout:not(:has(.lsd-nav lsd-toc)) {
     & :is(lsd-toc, lsd-toc *):not(#lsd-1):not(#lsd-2) { all: revert-layer; }

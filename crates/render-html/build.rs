@@ -17,8 +17,8 @@ fn main() -> Result<(), Box<dyn Error>> {
          pub static BUILT_IN: &[(&str, Files)] = &[\n",
     );
     for (name, dir) in sorted(&themes)? {
-        // `shared/` holds styles that the themes have in common.
-        if !dir.join("theme.toml").is_file() {
+        // `shared/` is no theme: it holds styles that they have in common.
+        if !dir.is_dir() || name == "shared" {
             continue;
         }
         // Not the whole directory: it holds the TypeScript sources and
@@ -27,6 +27,9 @@ fn main() -> Result<(), Box<dyn Error>> {
             println!("cargo:rerun-if-changed={}", dir.join(part).display());
         }
         writeln!(out, "    ({name:?}, &[")?;
+        if !dir.join("theme.toml").is_file() {
+            return Err(format!("the theme {name} has no theme.toml").into());
+        }
         let mut files = vec![("theme.toml".to_owned(), dir.join("theme.toml"))];
         for sub in ["templates", "assets"] {
             walk(&dir.join(sub), sub, &mut files)?;
