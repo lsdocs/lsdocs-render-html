@@ -23,6 +23,7 @@ toml.workspace = true
 
 [dev-dependencies]
 insta.workspace = true
+lsdocs-extras-plugin.workspace = true
 lsdocs-parser-markdown.workspace = true
 tokio = { workspace = true, features = ["macros", "rt"] }
 

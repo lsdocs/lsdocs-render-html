@@ -42,8 +42,9 @@ handle `VERSIONS`):
 
 It also uses `html-search-entries` (`{title, sections: [{id, title,
 text}]}`), which the renderer writes (one entry per page, with a theme
-that uses search) and its hook `files` reads, and the host's `pages`
-(read) and `files` (written) collections.
+that uses search) and its hook `files` reads, `html-drawn-files` (files
+that what plugins draw in a page names, which the hook writes once each),
+and the host's `pages` (read) and `files` (written) collections.
 
 ## Known limitations
 
@@ -68,12 +69,11 @@ Items marked `[ ]` under TODO are also limitations until done.
   drawn as its `div.lsd-KIND` holding
   a warning admonition, titled `Unknown doc tree node "KIND"`, with code
   blocks titled `argument` and `options` (their values as JSON, if set)
-  and `content` (plain). A `custom` node without `content` is still an
-  empty `div`.
-- An icon (`custom:icon`, from the role `ii` of `extras`) is a mask over
-  the color of the text, so it has one color. Its SVG is a CSS variable of
-  the stylesheet that `extras` adds. As with an image, a line can break
-  between an icon and the punctuation after it.
+  and `content` (plain). A `custom` node with neither `content` nor
+  children is an empty element and a warning, unless a plugin or the theme
+  (`templates/nodes/KIND.html`) draws it.
+- As with an image, a line can break between an icon and the punctuation
+  after it.
 - Printed, an admonition that folds is open in browsers with
   `::details-content`; in others it prints as the reader left it.
 - Links in a code block (its `children`) are put into its highlighted
@@ -95,7 +95,7 @@ Items marked `[ ]` under TODO are also limitations until done.
   (the theme's assets, `_lsdocs/search.json`, `sitemap.xml`) come from
   one hook, `files` (project scope, stage `index`), which reads the
   host's `pages` collection and the renderer's `html-search-entries`
-  and writes the host's `files` collection (content in the plugin's
+  and `html-drawn-files` and writes the host's `files` collection (content in the plugin's
   stash). It is declared even when another renderer comes first in the
   config and renders the pages; it then still writes these files.
 

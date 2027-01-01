@@ -490,9 +490,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "lsdocs-extras-plugin"
+version = "0.1.0"
+source = "git+https://github.com/lsdocs/lsdocs-extras?branch=main#4639c612b827ce76100530c8fb07bc984b99f8d6"
+dependencies = [
+ "lsdocs-icons",
+ "lsdocs-plugin-sdk",
+ "lsdocs-rst",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "lsdocs-icons"
 version = "0.1.0"
-source = "git+https://github.com/lsdocs/lsdocs-extras?branch=main#52e6cc754b482638f5a067a5c4fe4bcb6e08851e"
+source = "git+https://github.com/lsdocs/lsdocs-extras?branch=main#4639c612b827ce76100530c8fb07bc984b99f8d6"
 dependencies = [
  "fontawesome-free-pack",
  "material-design-icons-pack",
@@ -525,7 +537,7 @@ dependencies = [
 [[package]]
 name = "lsdocs-plugin-sdk"
 version = "0.1.0"
-source = "git+https://github.com/lsdocs/lsdocs-plugin-sdk?branch=main#7e59eb146999998f34ac9cb0b265564671e7ed1a"
+source = "git+https://github.com/lsdocs/lsdocs-plugin-sdk?branch=main#48911cd71014a24854fb8c3bce55d86dbb2d7ee0"
 dependencies = [
  "lsdocs-plugin-sdk-derive",
  "lsdocs-protocol",
@@ -539,7 +551,7 @@ dependencies = [
 [[package]]
 name = "lsdocs-plugin-sdk-derive"
 version = "0.1.0"
-source = "git+https://github.com/lsdocs/lsdocs-plugin-sdk?branch=main#7e59eb146999998f34ac9cb0b265564671e7ed1a"
+source = "git+https://github.com/lsdocs/lsdocs-plugin-sdk?branch=main#48911cd71014a24854fb8c3bce55d86dbb2d7ee0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -549,7 +561,7 @@ dependencies = [
 [[package]]
 name = "lsdocs-protocol"
 version = "0.1.0"
-source = "git+https://github.com/lsdocs/lsdocs-protocol?branch=main#ae30fc889e94dd189c7b447ad608b4b439e775c9"
+source = "git+https://github.com/lsdocs/lsdocs-protocol?branch=main#f1bbf309ece58b757cf02c298526b573202573f2"
 dependencies = [
  "lsdocs-doctree",
  "rmp-serde",
@@ -564,6 +576,7 @@ version = "0.1.0"
 dependencies = [
  "blake3",
  "insta",
+ "lsdocs-extras-plugin",
  "lsdocs-icons",
  "lsdocs-parser-markdown",
  "lsdocs-plugin-sdk",
@@ -577,7 +590,7 @@ dependencies = [
 [[package]]
 name = "lsdocs-rpc"
 version = "0.1.0"
-source = "git+https://github.com/lsdocs/lsdocs-plugin-sdk?branch=main#7e59eb146999998f34ac9cb0b265564671e7ed1a"
+source = "git+https://github.com/lsdocs/lsdocs-plugin-sdk?branch=main#48911cd71014a24854fb8c3bce55d86dbb2d7ee0"
 dependencies = [
  "bytes",
  "futures-util",
@@ -591,6 +604,14 @@ dependencies = [
  "tokio-util",
  "tracing",
  "windows-sys 0.101.0",
+]
+
+[[package]]
+name = "lsdocs-rst"
+version = "0.1.0"
+source = "git+https://github.com/lsdocs/lsdocs-rst?branch=main#daa7462be925658a3e8ea747701ae5b2ff0c45a8"
+dependencies = [
+ "unicode-normalization",
 ]
 
 [[package]]
@@ -1038,6 +1059,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "tinyvec"
+version = "1.13.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
+
+[[package]]
 name = "tokio"
 version = "1.55.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1143,6 +1170,15 @@ name = "unicode-ident"
 version = "1.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
+
+[[package]]
+name = "unicode-normalization"
+version = "0.1.26"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "75cd3fb03d5288b3ba9a1ee103ac7e9cbb59f0b03d64f8ddfcc04dd42758a85d"
+dependencies = [
+ "tinyvec",
+]
 
 [[package]]
 name = "unicode-width"

@@ -1,0 +1,53 @@
+---
+source: crates/render-html/tests/site.rs
+expression: html
+---
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title> Drawn | Test site</title>
+<link rel="stylesheet" href="_lsdocs/plain.f078468d.css">
+
+</head>
+<body>
+<header><a href="index.html">Test site</a></header>
+<div class="layout">
+<main>
+<section id="drawn">
+<h1><span class="lsd-ii" style="--lsd-ii: var(--lsd-ii-library); --lsd-ii-ratio: 1.25" role="img" aria-label="Library" title="Library"></span> Drawn <a class="lsd-anchor" href="#drawn" aria-label="Link to this section">#</a></h1>
+<lsd-tabs class="lsd-tabs">
+<div class="lsd-tab" data-label="Out &amp; in" role="group" aria-label="Out &amp; in">
+<p>Outer.</p>
+<lsd-tabs class="lsd-tabs">
+<div class="lsd-tab" data-label="In" role="group" aria-label="In">
+<ul>
+<li><p class="lsd-button-row"><a class="lsd-button" href="guide/setup.html" data-color="primary">Set up</a></p>
+</li>
+<li><p>With <span class="lsd-ii" style="--lsd-ii: var(--lsd-ii-library); --lsd-ii-ratio: 1.25" role="img" aria-label="A &quot;library&quot;" title="A &quot;library&quot;"></span>.</p>
+</li>
+</ul>
+<lsd-copy><figure class="lsd-code" data-language="rust"><pre class="highlight"><code class="language-rust"><span class="hl-storage hl-type">fn</span> <span class="hl-entity hl-name hl-function">new</span>() -&gt; <span class="hl-support"><a href="api.html#vec">Vec</a><span class="hl-punctuation"><a href="api.html#vec">&lt;</a></span><a href="api.html#vec">&amp;str</a><span class="hl-punctuation"><a href="api.html#vec">&gt;</a></span></span>
+</code></pre></figure></lsd-copy>
+</div>
+</lsd-tabs>
+</div>
+<div class="lsd-tab" data-label="Table" role="group" aria-label="Table">
+<div class="lsd-table">
+<table>
+<tr><td>cell</td><td><p class="lsd-button-row" data-align="center"><a class="lsd-button" href="https://example.com/a.md?b&amp;c" data-outline data-expand>Out</a></p>
+</td></tr>
+</table>
+</div>
+</div>
+</lsd-tabs>
+<div class="lsd-api-signature"><pre class="highlight"><code class="language-rust"><span class="hl-storage hl-type">fn</span> <span class="hl-entity hl-name hl-function"><span class="lsd-api-name">new</span></span>() -&gt; <span class="hl-support"><a href="api.html#vec">Vec</a><span class="hl-punctuation"><a href="api.html#vec">&lt;</a></span><a href="api.html#vec">&amp;str</a><span class="hl-punctuation"><a href="api.html#vec">&gt;</a></span></span>
+</code></pre></div>
+</section>
+
+</main>
+</div>
+<footer>Built with lsdocs</footer>
+</body>
+</html>

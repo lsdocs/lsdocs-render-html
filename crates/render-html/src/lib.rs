@@ -75,9 +75,9 @@
 //!
 //! The body's markup is a contract with themes: classes and data
 //! attributes prefixed `lsd-`, listed in `docs/content/reference/html-markup.md`.
-//! `custom:highlight` nodes from `transform-highlight` are written as the
-//! highlighted HTML they carry, in an `lsd-code` figure; the themes color
-//! their tokens. Links in a code block (its `children`) are put into the
+//! The `tokens` of a `custom:highlight` node from `transform-highlight`
+//! are `span`s with a class (`hl-...`) for each part of their scope, in an
+//! `lsd-code` figure; the themes color them. Links in a code block (its `children`) are put into the
 //! highlighted HTML. A `custom:api-item` is an `lsd-api-item` holding an
 //! `lsd-api-signature` and an `lsd-api-body`, from its nodes of those
 //! kinds, its id being that of the `object_target` it starts with. Other
@@ -87,8 +87,16 @@
 //! attribute as its id) around their children, or, with the attribute
 //! `inline: true`, a `span` (or the element their `html_tag` names, among
 //! `abbr`, `code`, `kbd` and other inline elements) with their `title`
-//! attribute as its title. `custom:tab-set` and `custom:tab-item` (from
-//! `sphinx-addons`) are an `<lsd-tabs>` element of labelled `lsd-tab`s.
+//! attribute as its title.
+//!
+//! What a plugin draws itself (the protocol's `host/render`), such as the
+//! tabs, buttons and icons of `extras`, is that plugin's HTML, unless the
+//! theme has a template for it: `templates/nodes/<kind>.html` draws the
+//! nodes `custom:<kind>`. It sees `attrs` (the node's attributes),
+//! `content` (its children, already HTML), `page.source`, `theme` and
+//! `lsdocs`, and has the functions and filters other templates have. A
+//! node without children that neither draws, and that has no `html_tag`,
+//! is a warning.
 //!
 //! Relative links to other Markdown pages (`guide.md#setup`) are rewritten
 //! to their HTML output (`guide.html#setup`), in the body and through the
@@ -122,12 +130,15 @@
 //!
 //! Pages are rendered by the `render` request, which is not a hook; it
 //! reads `html-assets` and `versions` and writes each page's search entry to
-//! `html-search-entries` (see [`search`]). The files no single page makes
-//! (the assets, the search index and the sitemap) are written by one
-//! hook, `files`: project scope, stage `index`, reading the host's
-//! `pages` collection (every rendered page, with its metadata) and
-//! `html-search-entries`, and writing the host's `files` collection.
+//! `html-search-entries` (see [`search`]) and the files of what plugins
+//! drew on it to `html-drawn-files`. The files no single page makes
+//! (the assets, the search index, the sitemap, and each drawn file once)
+//! are written by one hook, `files`, in builds of `html`: project scope,
+//! stage `index`, reading the host's `pages` collection (every rendered
+//! page, with its metadata), `html-search-entries` and
+//! `html-drawn-files`, and writing the host's `files` collection.
 
+use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
@@ -136,11 +147,12 @@ use lsdocs_plugin_sdk::doctree::Document;
 use lsdocs_plugin_sdk::hooks::{
     Collection, EntryOf, FILES, Hook, PAGES, ProjectOutput, RenderResultExt, RunProject,
 };
+use lsdocs_plugin_sdk::html::{escape, output_path, rewrite_link};
 use lsdocs_plugin_sdk::protocol::{
-    ConfigInfo, Data, Diagnostic, FileEntry, ProjectInfo, RenderParams, RenderResult, RenderedPage,
-    Severity, SiteInfo, Stage,
+    ConfigInfo, Data, Diagnostic, FileContent, FileEntry, ProjectInfo, RenderFormat, RenderParams,
+    RenderResult, RenderedPage, Severity, SiteInfo, Stage,
 };
-use lsdocs_plugin_sdk::shape::OutputPath;
+use lsdocs_plugin_sdk::shape::{File, OutputPath};
 use lsdocs_plugin_sdk::{
     Context, Plugin, PluginError, PluginResult, Renderer, Shape, relative_path,
 };
@@ -158,7 +170,7 @@ pub mod versions;
 pub use versions::{ListedVersion, VERSIONS, VersionsInfo};
 
 pub use assets::{Assets, OutputFile};
-pub use body::{body, escape, link_href, output_path, rewrite_link};
+pub use body::body;
 pub use theme::Theme;
 
 /// The theme used unless the settings name another.
@@ -193,6 +205,11 @@ pub enum AssetKind {
 /// The collection `html-assets`: stylesheets and scripts other plugins
 /// add to every page. The renderer reads it.
 pub const HTML_ASSETS: Collection<HtmlAsset> = Collection::new("html-assets");
+
+/// The files that what plugins draw in the pages names (an icon's SVG,
+/// say): the renderer writes them, as it is given them, and the hook
+/// `files` has each written once.
+const DRAWN_FILES: Collection<FileEntry> = Collection::new("html-drawn-files");
 
 /// The plugin, as registered with the host.
 pub fn plugin() -> Plugin {
@@ -237,7 +254,9 @@ pub fn plugin() -> Plugin {
             Hook::project("files", Stage::Index)
                 .reads(&PAGES)
                 .reads(&search::SEARCH_ENTRIES)
-                .writes(&FILES),
+                .reads(&DRAWN_FILES)
+                .writes(&FILES)
+                .formats(&["html"]),
             Files { html },
         )
         .cache_key(cache_key)
@@ -363,13 +382,34 @@ impl RunProject for Files {
         let pages = ctx.entries(&PAGES)?;
         let pages: Vec<RenderedPage> = pages.iter().map(|p| p.value.clone()).collect();
         let entries = ctx.entries(&search::SEARCH_ENTRIES)?;
-        self.html.files(&pages, &entries, ctx, out)
+        self.html.files(&pages, &entries, ctx, out)?;
+        let drawn = ctx.entries(&DRAWN_FILES)?;
+        // Pages that show one icon name one file. Two that differ stay, for
+        // the host to tell of.
+        let mut written: HashMap<&str, &FileContent> = HashMap::new();
+        for file in drawn.iter().map(|e| &e.value) {
+            if let Some(earlier) = written.get(file.path.as_str()) {
+                let read = |content: &FileContent| ctx.stash().read(&File(content.clone()));
+                if **earlier == file.content || read(earlier)? == read(&file.content)? {
+                    continue;
+                }
+            }
+            written.insert(&file.path, &file.content);
+            out.add(&FILES, file.clone())?;
+        }
+        Ok(())
     }
 }
 
 impl Renderer for Html {
-    fn formats(&self) -> Vec<String> {
+    fn formats(&self) -> Vec<RenderFormat> {
         vec!["html".into()]
+    }
+
+    /// The kinds the theme has templates for.
+    fn draws_itself(&self, ctx: &Context) -> Vec<String> {
+        // `render` reports the error of a theme that cannot be loaded.
+        self.prepared(ctx).map(Prepared::nodes).unwrap_or_default()
     }
 
     fn reads(&self) -> Vec<Data> {
@@ -377,22 +417,16 @@ impl Renderer for Html {
     }
 
     fn writes(&self) -> Vec<Data> {
-        vec![search::SEARCH_ENTRIES.data()]
+        vec![search::SEARCH_ENTRIES.data(), DRAWN_FILES.data()]
     }
 
     async fn render(&self, params: RenderParams, ctx: &Context) -> PluginResult<RenderResult> {
-        if params.format != "html" {
-            return Err(PluginError::new(format!(
-                "unsupported format `{}`",
-                params.format
-            )));
-        }
         let prepared = self.prepared(ctx)?;
         let options = Options::from_value(ctx.settings());
         let assets = ctx.entries(&HTML_ASSETS)?;
         let assets: Vec<HtmlAsset> = assets.iter().map(|a| a.value.clone()).collect();
         let version = ctx.entries(&VERSIONS)?.first().map(|e| e.value.clone());
-        let html = render_page_with(
+        let (html, lost) = render_checked(
             prepared.env(),
             &params.document,
             &ctx.site(),
@@ -404,6 +438,20 @@ impl Renderer for Html {
             extension: "html".into(),
             ..RenderResult::default()
         };
+        for file in ctx.drawn_files() {
+            result.add(&DRAWN_FILES, file.clone())?;
+        }
+        for kind in lost {
+            result.diagnostics.push(Diagnostic {
+                severity: Severity::Warning,
+                message: format!(
+                    "no plugin draws `custom:{kind}` nodes in `html`, and one without children \
+                     is not shown"
+                ),
+                code: Some("undrawn-node".into()),
+                ..Diagnostic::default()
+            });
+        }
         if prepared.search {
             // The page's entry in the search index, cached with the page
             // and read by the hook `files`.
@@ -542,6 +590,16 @@ impl Prepared {
         &self.env
     }
 
+    /// The kinds the theme draws itself (`custom:<kind>`): those with a
+    /// template `nodes/<kind>.html`.
+    fn nodes(&self) -> Vec<String> {
+        self.env
+            .templates()
+            .filter_map(|(name, _)| name.strip_prefix("nodes/")?.strip_suffix(".html"))
+            .map(|kind| format!("custom:{kind}"))
+            .collect()
+    }
+
     /// The asset files to write.
     pub fn files(&self) -> Vec<OutputFile> {
         self.assets.files()
@@ -660,6 +718,19 @@ pub fn render_page_with(
     version: Option<&VersionsInfo>,
     options: &Options,
 ) -> Result<String, minijinja::Error> {
+    render_checked(env, doc, site, version, options).map(|(html, _)| html)
+}
+
+/// [`render_page_with`], and the kinds of the nodes of which nothing
+/// shows.
+fn render_checked(
+    env: &Environment<'_>,
+    doc: &Document,
+    site: &SiteInfo,
+    version: Option<&VersionsInfo>,
+    options: &Options,
+) -> Result<(String, BTreeSet<String>), minijinja::Error> {
+    let (content, lost) = body::body_with(doc, options, env)?;
     let depth = doc.source.matches('/').count();
     let root = "../".repeat(depth);
     // URLs are escaped here: minijinja would also escape every `/`.
@@ -684,8 +755,8 @@ pub fn render_page_with(
             .filter(|page| page.is_object())
             .map(|page| Value::from(Serde(page)))
     };
-    env.get_template(TEMPLATE_NAME)?.render(context! {
-        content => Value::from_safe_string(body(doc, options)),
+    let html = env.get_template(TEMPLATE_NAME)?.render(context! {
+        content => Value::from_safe_string(content),
         page => context! {
             title => doc.title().unwrap_or_else(|| doc.source.clone()),
             source => &doc.source,
@@ -705,7 +776,8 @@ pub fn render_page_with(
             base_url => &site.base_url,
             version => version,
         },
-    })
+    })?;
+    Ok((html, lost))
 }
 
 /// Renders a page with the built-in default theme and default options.
@@ -774,7 +846,7 @@ mod tests {
     use super::*;
     use lsdocs_plugin_sdk::doctree::{Heading, Link, Node, Paragraph, text};
     use lsdocs_plugin_sdk::protocol::{
-        CollectionParams, Entry, HookProjectParams, HookProjectResult, InitializeParams,
+        CollectionParams, Entry, FormatInfo, HookProjectParams, HookProjectResult, InitializeParams,
     };
     use std::path::PathBuf;
 
@@ -1061,7 +1133,7 @@ mod tests {
         let ctx = lsdocs_plugin_sdk::testing::context(&setup);
         let params = RenderParams {
             document: doc("a.md"),
-            format: "html".into(),
+            format: FormatInfo::default(),
         };
         let err = Html::default()
             .render(params, &ctx)
@@ -1997,6 +2069,7 @@ mod tests {
                 CollectionParams {
                     name: name.into(),
                     entries,
+                    format: FormatInfo::default(),
                 },
                 ctx,
             )
@@ -2049,10 +2122,12 @@ mod tests {
             .collect();
         deliver(plugin, ctx, "pages", pages).await;
         deliver(plugin, ctx, "html-search-entries", entries).await;
+        deliver(plugin, ctx, "html-drawn-files", vec![]).await;
         let result = plugin
             .hook_project(
                 HookProjectParams {
                     hook: "files".into(),
+                    format: FormatInfo::default(),
                 },
                 ctx,
             )
@@ -2114,7 +2189,7 @@ mod tests {
             .render(
                 RenderParams {
                     document: doc("a.md"),
-                    format: "html".into(),
+                    format: FormatInfo::default(),
                 },
                 &ctx,
             )
@@ -2225,7 +2300,7 @@ mod tests {
             .render(
                 RenderParams {
                     document: doc("guide/a.md"),
-                    format: "html".into(),
+                    format: FormatInfo::default(),
                 },
                 &ctx,
             )
@@ -2237,6 +2312,170 @@ mod tests {
         let style = "<link rel=\"stylesheet\" href=\"../ext/a&amp;b.css\">";
         assert!(page.contains(style), "{page}");
         assert_eq!(page.matches("ext/").count(), 2, "{page}");
+    }
+
+    fn custom(kind: &str, attrs: serde_json::Value, children: Vec<Node>) -> Node {
+        Node::Custom(lsdocs_plugin_sdk::doctree::Custom {
+            kind: kind.into(),
+            attrs: serde_json::from_value(attrs).unwrap(),
+            children,
+            ..Default::default()
+        })
+    }
+
+    /// Renders `nodes` with `settings` in the project at `root`, with what
+    /// the extras draw.
+    async fn render_nodes(
+        root: &Path,
+        settings: serde_json::Value,
+        nodes: Vec<Node>,
+    ) -> PluginResult<RenderResult> {
+        let mut setup = setup_with(settings, SiteInfo::default());
+        setup.params.project.root = Some(root.to_string_lossy().into_owned());
+        let plugin = plugin();
+        let extras = vec![lsdocs_extras_plugin::plugin()];
+        let ctx = lsdocs_plugin_sdk::testing::context_with_plugins(&plugin, &setup, extras);
+        deliver(&plugin, &ctx, "html-assets", vec![]).await;
+        deliver(&plugin, &ctx, "versions", vec![]).await;
+        let mut document = Document::new("guide/a.md");
+        document.children = nodes;
+        let format = FormatInfo::default();
+        plugin.render(RenderParams { document, format }, &ctx).await
+    }
+
+    /// A theme's template for a kind is used in place of what its plugin
+    /// draws, the site's own before the theme's.
+    #[tokio::test]
+    async fn a_theme_draws_a_node() {
+        let root = temp("nodes");
+        write(
+            &root.join("mine/theme.toml"),
+            "[settings]\ncolor = \"red\"\n",
+        );
+        write(&root.join("mine/templates/page.html"), "{{ content }}");
+        write(
+            &root.join("mine/templates/nodes/button.html"),
+            "<b style=\"{{ theme.color }}\" title=\"{{ attrs.color }}\">{{ content }}\
+             {{ 'x.css' | url }}</b>",
+        );
+        let nodes = || {
+            let link = Node::Link(Link {
+                url: "b.md".into(),
+                children: vec![text("B & b")],
+                ..Link::default()
+            });
+            let button = custom("button", serde_json::json!({"color": "<blue>"}), vec![link]);
+            let tab = custom("tab-item", serde_json::json!({"label": "T"}), vec![button]);
+            vec![custom("tab-set", serde_json::json!({}), vec![tab])]
+        };
+        let page = |result: RenderResult| String::from_utf8(result.output).unwrap();
+        let settings = serde_json::json!({"theme": "mine"});
+        let result = render_nodes(&root, settings, nodes()).await.unwrap();
+        assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+        assert_eq!(
+            page(result),
+            "<lsd-tabs class=\"lsd-tabs\">\n\
+             <div class=\"lsd-tab\" data-label=\"T\" role=\"group\" aria-label=\"T\">\n\
+             <b style=\"red\" title=\"&lt;blue&gt;\"><a href=\"b.html\">B &amp; b</a>\
+             ../x.css</b></div>\n</lsd-tabs>\n"
+        );
+
+        write(
+            &root.join("own/templates/nodes/button.html"),
+            "[{% include 'theme/nodes/button.html' %}]",
+        );
+        write(
+            &root.join("own/templates/nodes/tab-item.html"),
+            "{{ attrs.label }}: {{ content }}",
+        );
+        let settings = serde_json::json!({"theme": "mine", "overrides": "own"});
+        let html = page(render_nodes(&root, settings, nodes()).await.unwrap());
+        assert!(html.contains("T: [<b style"), "{html}");
+
+        // A template that fails fails the page.
+        write(
+            &root.join("own/templates/nodes/button.html"),
+            "{{ attrs.a.b }}",
+        );
+        let settings = serde_json::json!({"theme": "mine", "overrides": "own"});
+        let error = render_nodes(&root, settings, nodes()).await.unwrap_err();
+        assert!(error.to_string().contains("nodes/button.html"), "{error}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A node that shows nothing is a warning, once for each kind.
+    #[tokio::test]
+    async fn a_node_nobody_draws() {
+        let empty = |kind: &str| custom(kind, serde_json::json!({}), Vec::new());
+        let nodes = vec![
+            empty("diagram"),
+            empty("diagram"),
+            custom("note", serde_json::json!({}), vec![text("shown")]),
+            custom("line", serde_json::json!({"html_tag": "div"}), Vec::new()),
+            empty("toc"),
+            custom("mark", serde_json::json!({"inline": true}), Vec::new()),
+            custom("tab-set", serde_json::json!({}), Vec::new()),
+            // Its text is shown in the page, in a warning.
+            custom("sample", serde_json::json!({"content": "x"}), Vec::new()),
+        ];
+        let result = render_nodes(Path::new(""), serde_json::json!({}), nodes)
+            .await
+            .unwrap();
+        let messages: Vec<&str> = result
+            .diagnostics
+            .iter()
+            .map(|d| d.message.as_str())
+            .collect();
+        assert_eq!(
+            messages,
+            ["diagram", "mark"].map(|kind| format!(
+                "no plugin draws `custom:{kind}` nodes in `html`, and one without children is \
+                 not shown"
+            ))
+        );
+        let page = String::from_utf8(result.output).unwrap();
+        assert!(page.contains("<div class=\"lsd-diagram\"></div>"), "{page}");
+    }
+
+    /// A file that several pages name is written once.
+    #[tokio::test]
+    async fn drawn_files_are_written_once() {
+        let setup = setup_with(
+            serde_json::json!({"theme": "plain", "sitemap": false}),
+            SiteInfo::default(),
+        );
+        let ctx = lsdocs_plugin_sdk::testing::context(&setup);
+        let plugin = plugin();
+        for name in ["pages", "html-search-entries"] {
+            deliver(&plugin, &ctx, name, vec![]).await;
+        }
+        let file = |page, path: &str, content: FileContent| {
+            let file = FileEntry::new(path, content);
+            (Some(page), serde_json::to_value(file).unwrap())
+        };
+        let bytes = |bytes: &[u8]| FileContent::Bytes(bytes.to_vec());
+        // The stash of another plugin that draws the same icon.
+        let stashed = ctx.stash().write("other/a.svg", b"svg").unwrap().0;
+        let drawn = vec![
+            file("a.md", "_icons/a.svg", bytes(b"svg")),
+            file("b.md", "_icons/a.svg", bytes(b"svg")),
+            file("b.md", "_icons/a.svg", stashed),
+            file("b.md", "_icons/b.svg", bytes(b"svg")),
+            // Another file: the host tells of two with one path.
+            file("c.md", "_icons/b.svg", bytes(b"other")),
+        ];
+        deliver(&plugin, &ctx, "html-drawn-files", drawn).await;
+        let params = HookProjectParams {
+            hook: "files".into(),
+            format: FormatInfo::default(),
+        };
+        let result = plugin.hook_project(params, &ctx).await.unwrap();
+        let paths: Vec<_> = written(&ctx, &result)
+            .into_iter()
+            .map(|f| f.path)
+            .filter(|path| path.starts_with("_icons/"))
+            .collect();
+        assert_eq!(paths, ["_icons/a.svg", "_icons/b.svg", "_icons/b.svg"]);
     }
 
     #[test]
@@ -2433,6 +2672,16 @@ mod tests {
                 } },
             }
         });
+        let files = |name: &str| {
+            serde_json::json!({ "collection": {
+                "name": name,
+                "shape": { "record": {
+                    "path": "output-path",
+                    "content": "file",
+                    "base": { "optional": { "enum": ["outside"] } },
+                } },
+            } })
+        };
         assert_eq!(
             serde_json::to_value(&caps.hooks).unwrap(),
             serde_json::json!([
@@ -2450,17 +2699,10 @@ mod tests {
                             } },
                         } },
                         search_entries,
+                        files("html-drawn-files"),
                     ],
-                    "writes": [
-                        { "collection": {
-                            "name": "files",
-                            "shape": { "record": {
-                                "path": "output-path",
-                                "content": "file",
-                                "base": { "optional": { "enum": ["outside"] } },
-                            } },
-                        } },
-                    ],
+                    "writes": [files("files")],
+                    "formats": ["html"],
                 },
             ])
         );
@@ -2471,7 +2713,7 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&caps.render).unwrap(),
             serde_json::json!({
-                "formats": ["html"],
+                "formats": [{ "name": "html" }],
                 "reads": [
                     { "collection": {
                         "name": "html-assets",
@@ -2495,7 +2737,7 @@ mod tests {
                         } },
                     } },
                 ],
-                "writes": [search_entries],
+                "writes": [search_entries, files("html-drawn-files")],
             })
         );
     }

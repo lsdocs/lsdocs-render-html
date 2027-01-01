@@ -1,7 +1,44 @@
-//! Links and names in highlighted code: puts elements around ranges of
-//! the text of HTML that has elements of its own.
+//! Highlighted code as HTML, and links and names in it: elements around
+//! ranges of the text of HTML that has elements of its own.
 
 use std::ops::Range;
+
+use lsdocs_plugin_sdk::html::escape;
+use serde_json::Value;
+
+/// The HTML of highlighted code: `tokens` is a list of texts and of
+/// `[scope, tokens]`, which becomes a `span` with a class (`hl-...`) for
+/// each part of the scope. `None` if it is something else.
+pub(crate) fn html(tokens: &Value, language: Option<&str>) -> Option<String> {
+    let class = language
+        .map(|l| format!(" class=\"language-{}\"", escape(l)))
+        .unwrap_or_default();
+    let mut out = format!("<pre class=\"highlight\"><code{class}>");
+    spans(tokens, &mut out)?;
+    out.push_str("</code></pre>");
+    Some(out)
+}
+
+fn spans(tokens: &Value, out: &mut String) -> Option<()> {
+    for token in tokens.as_array()? {
+        if let Some(text) = token.as_str() {
+            out.push_str(&escape(text));
+            continue;
+        }
+        let [scope, inner] = token.as_array()?.as_slice() else {
+            return None;
+        };
+        let classes: Vec<String> = scope
+            .as_str()?
+            .split('.')
+            .map(|part| format!("hl-{}", escape(part)))
+            .collect();
+        out.push_str(&format!("<span class=\"{}\">", classes.join(" ")));
+        spans(inner, out)?;
+        out.push_str("</span>");
+    }
+    Some(())
+}
 
 /// An element to put around a range of the text.
 pub(crate) struct Mark {
@@ -255,5 +292,22 @@ mod tests {
         // One past the end, or empty, is not written.
         assert_eq!(linked("<b>x</b>", 4..9), "<b>x</b>");
         assert_eq!(linked("<b>x</b>", 0..0), "<b>x</b>");
+    }
+
+    #[test]
+    fn tokens_that_are_none() {
+        for tokens in [
+            serde_json::json!("x"),
+            serde_json::json!([["a"]]),
+            serde_json::json!([["a", "x"]]),
+            serde_json::json!([[1, []]]),
+            serde_json::json!([1]),
+        ] {
+            assert_eq!(super::html(&tokens, None), None, "{tokens}");
+        }
+        assert_eq!(
+            super::html(&serde_json::json!([]), None).unwrap(),
+            "<pre class=\"highlight\"><code></code></pre>"
+        );
     }
 }

@@ -9,7 +9,7 @@ expression: html
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Setup | Test site</title>
 <link rel="stylesheet" href="../_lsdocs/plain.f078468d.css">
-<!--lsd-plugin-css-->
+
 </head>
 <body class="has-nav">
 <header><a href="../index.html">Test site</a></header>
