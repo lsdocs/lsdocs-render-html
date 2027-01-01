@@ -88,10 +88,6 @@ h5:hover .lsd-anchor, h6:hover .lsd-anchor, .lsd-anchor:focus { opacity: 1; }
 .lsd-ii { display: inline-block; height: 1em; width: calc(1em * var(--lsd-ii-ratio, 1));
   vertical-align: -0.125em; background: currentColor; -webkit-mask: var(--lsd-ii) center / contain no-repeat;
   mask: var(--lsd-ii) center / contain no-repeat; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-@media (forced-colors: active) {
-  .lsd-ii, .lsd-admonition-title::before { background: CanvasText; }
-  a .lsd-ii { background: LinkText; }
-}
 /* The icons of admonitions; a mask uses only their shape. */
 :root {
   --icon-note: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 3h11l5 5v13H4zm10 1.5V9h4.5zM7 12v1.5h10V12zm0 3.5V17h7v-1.5z"/></svg>');
@@ -124,17 +120,22 @@ h5:hover .lsd-anchor, h6:hover .lsd-anchor, .lsd-anchor:focus { opacity: 1; }
 summary.lsd-admonition-title { cursor: pointer; }
 /* In the line, so that it comes after the marker of one that folds. */
 .lsd-admonition-title::before { content: ""; display: inline-block; width: 1em; height: 1em;
-  margin-right: 0.4em; vertical-align: -0.125em; background: var(--lsd-kind);
+  margin-inline-end: 0.4em; vertical-align: -0.125em; background: var(--lsd-kind);
   -webkit-mask: var(--lsd-kind-icon) center / contain no-repeat;
   mask: var(--lsd-kind-icon) center / contain no-repeat;
   -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+/* Forced colors take every background but the system's. */
+@media (forced-colors: active) {
+  .lsd-ii, .lsd-admonition-title::before { background: CanvasText; }
+  a .lsd-ii { background: LinkText; }
+}
 @media not print { :not([open]) > summary.lsd-admonition-title { margin-bottom: 0; } }
 @media print {
   .lsd-admonition::details-content { content-visibility: visible; }
   /* The mask reaches past what is painted, or Chrome leaves a thin line at its edge. */
   .lsd-ii, .lsd-admonition-title::before { box-sizing: content-box; padding: 1px; margin: -1px;
     background-clip: content-box; -webkit-mask-origin: content-box; mask-origin: content-box; }
-  .lsd-admonition-title::before { margin-right: calc(0.4em - 1px); }
+  .lsd-admonition-title::before { margin-inline-end: calc(0.4em - 1px); }
 }
 .lsd-admonition > :last-child { margin-bottom: 0; }
 .lsd-admonition-title { margin: 0 0 0.25rem; font-weight: 600; }
