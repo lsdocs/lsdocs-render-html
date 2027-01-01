@@ -112,6 +112,20 @@
 //! site has an absolute `base_url`. Pages whose front matter says
 //! `sitemap: false` are left out.
 //!
+//! A theme's `theme.toml` may name settings that are fonts (`fonts =
+//! ["font_text", "font_code"]`, that of the text first). Such a setting is
+//! a font of Fontsource (`fontsource:Inter@6.0.3`), a stylesheet of the
+//! project with `@font-face` rules (`fonts/mono.css`), `system`, or the
+//! name of any other font. Templates see the name to put between quotes
+//! in `font-family`, or an empty text for `system`. The stylesheets of the
+//! fonts, and a preload of the text font, are linked where the stylesheets
+//! of other plugins are, before them. The files go to `_lsdocs/fonts/`. A
+//! theme may ship fonts in `assets/fonts/<id>@<version>/` (`<id>.css`, its
+//! files and `LICENSE`); they are written only if a setting names them.
+//! Other fonts of Fontsource are downloaded once, to
+//! `.lsdocs-cache/fonts/`. The command `lsdocs fonts` lists the fonts, and
+//! `lsdocs fonts update` writes the newest versions into the settings.
+//!
 //! Other plugins add stylesheets and scripts to every page by writing the
 //! collection [`HTML_ASSETS`] (`html-assets`, entries
 //! [`HtmlAsset`]: `{path, kind}`, `kind` being `css` or `js`), which the
@@ -139,7 +153,7 @@
 //! `html-drawn-files`, and writing the host's `files` collection.
 
 use std::collections::{BTreeSet, HashMap};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
 use lsdocs_plugin_sdk::config::{Kind, recommended, settings_toml_keys};
@@ -163,6 +177,7 @@ use serde::{Deserialize, Serialize};
 pub mod assets;
 mod body;
 mod code;
+pub mod fonts;
 pub mod search;
 pub mod theme;
 pub mod versions;
@@ -171,6 +186,8 @@ pub use versions::{ListedVersion, VERSIONS, VersionsInfo};
 
 pub use assets::{Assets, OutputFile};
 pub use body::body;
+use fonts::Fonts;
+use fonts::source::Fontsource;
 pub use theme::Theme;
 
 /// The theme used unless the settings name another.
@@ -242,9 +259,15 @@ pub fn plugin() -> Plugin {
                 .and_then(|o| o.as_str())
                 .map(Path::new);
             let watched = theme::watched(spec, root, overrides);
-            loaded
-                .files
-                .extend(watched.iter().map(|p| p.to_string_lossy().into_owned()));
+            let fonts = theme::load(spec, root, overrides)
+                .map(|theme| fonts::watched(&theme, loaded.settings.get("theme_settings"), root))
+                .unwrap_or_default();
+            loaded.files.extend(
+                watched
+                    .iter()
+                    .chain(&fonts)
+                    .map(|p| p.to_string_lossy().into_owned()),
+            );
             Ok(loaded)
         })
         .renderer(html.clone())
@@ -259,7 +282,32 @@ pub fn plugin() -> Plugin {
                 .formats(&["html"]),
             Files { html },
         )
+        .command(
+            "fonts",
+            "List the site's fonts, or update their versions",
+            fonts_command,
+        )
         .cache_key(cache_key)
+}
+
+/// The command `fonts` (see [`fonts::command`]).
+fn fonts_command(args: Vec<String>, _cwd: PathBuf, ctx: &Context) -> i32 {
+    let root = ctx.project().root.as_deref().unwrap_or_default();
+    let net = fonts::source::Online::new(Path::new(root));
+    let file = settings_file(ctx.config());
+    let result = load_theme(ctx.settings(), ctx.project())
+        .map_err(|e| format!("{file}: {e}"))
+        .and_then(|theme| fonts::command::run(&args, &theme, Path::new(&file), &net));
+    match result {
+        Ok((text, code)) => {
+            print!("{text}");
+            code
+        }
+        Err(error) => {
+            eprintln!("error: {error}");
+            1
+        }
+    }
 }
 
 /// The cache key: a digest of the theme with its overrides, since pages
@@ -307,7 +355,14 @@ impl Html {
                 let file = settings_file(ctx.config());
                 let theme = load_theme(ctx.settings(), ctx.project())
                     .map_err(|e| format!("{file}: {e}"))?;
-                Prepared::new(&theme, ctx.settings().get("theme_settings"), &file)
+                let root = Path::new(ctx.project().root.as_deref().unwrap_or_default());
+                Prepared::with_fonts(
+                    &theme,
+                    ctx.settings().get("theme_settings"),
+                    &file,
+                    root,
+                    &fonts::source::Online::new(root),
+                )
             })
             .as_ref()
             .map_err(|e| PluginError::new(e.clone()))
@@ -326,6 +381,14 @@ impl Html {
         let prepared = self.prepared(ctx)?;
         for file in prepared.files() {
             write_file(ctx, out, file)?;
+        }
+        for message in &prepared.fonts.warnings {
+            out.diagnostic(Diagnostic {
+                severity: Severity::Warning,
+                message: message.clone(),
+                code: Some("font".into()),
+                ..Diagnostic::default()
+            });
         }
         if prepared.search {
             write_file(
@@ -408,8 +471,11 @@ impl Renderer for Html {
 
     /// The kinds the theme has templates for.
     fn draws_itself(&self, ctx: &Context) -> Vec<String> {
-        // `render` reports the error of a theme that cannot be loaded.
-        self.prepared(ctx).map(Prepared::nodes).unwrap_or_default()
+        // `render` reports the error of a theme that cannot be loaded. Not
+        // `prepared`, which may download fonts.
+        load_theme(ctx.settings(), ctx.project())
+            .map(|theme| nodes(&theme))
+            .unwrap_or_default()
     }
 
     fn reads(&self) -> Vec<Data> {
@@ -434,7 +500,12 @@ impl Renderer for Html {
             &options,
         )?;
         let mut result = RenderResult {
-            output: link_assets(html, &params.document.source, &assets).into_bytes(),
+            output: link_assets(
+                prepared.fonts.link(html, &params.document.source),
+                &params.document.source,
+                &assets,
+            )
+            .into_bytes(),
             extension: "html".into(),
             ..RenderResult::default()
         };
@@ -496,19 +567,35 @@ impl Options {
 pub struct Prepared {
     env: Environment<'static>,
     assets: Arc<Assets>,
+    fonts: Fonts,
     /// Whether the theme uses search (`search` in its `theme.toml`).
     pub search: bool,
 }
 
 impl Prepared {
-    /// Prepares `theme` with the site's settings for it (`theme_settings`,
-    /// checked against the theme's; they are in `file`, for messages).
+    /// [`Prepared::with_fonts`] without a project and without a network: its
+    /// fonts are the theme's, or without files.
     pub fn new(theme: &Theme, theme_settings: Option<&Json>, file: &str) -> Result<Self, String> {
+        let net = fonts::source::Offline;
+        Self::with_fonts(theme, theme_settings, file, Path::new(""), &net)
+    }
+
+    /// Prepares `theme` with the site's settings for it (`theme_settings`,
+    /// checked against the theme's; they are in `file`, for messages). The
+    /// fonts they name are in the project, `root`, or come from `net`.
+    pub fn with_fonts(
+        theme: &Theme,
+        theme_settings: Option<&Json>,
+        file: &str,
+        root: &Path,
+        net: &dyn Fontsource,
+    ) -> Result<Self, String> {
         let mut values = theme::settings(&theme.settings, theme_settings, file)?;
         if theme.name == DEFAULT_THEME {
             theme::check_default_theme(&mut values, file)?;
         }
-        let assets = Arc::new(Assets::new(&theme.assets));
+        let fonts = Fonts::find(theme, &mut values, theme_settings, file, root, net)?;
+        let assets = Arc::new(Assets::new(&fonts::other_assets(theme)));
         let mut env = Environment::new();
         // Escaped here, not by minijinja, which would also escape every `/`.
         env.add_filter("link", |url: String| {
@@ -581,6 +668,7 @@ impl Prepared {
         Ok(Self {
             env,
             assets,
+            fonts,
             search: theme.search,
         })
     }
@@ -590,20 +678,23 @@ impl Prepared {
         &self.env
     }
 
-    /// The kinds the theme draws itself (`custom:<kind>`): those with a
-    /// template `nodes/<kind>.html`.
-    fn nodes(&self) -> Vec<String> {
-        self.env
-            .templates()
-            .filter_map(|(name, _)| name.strip_prefix("nodes/")?.strip_suffix(".html"))
-            .map(|kind| format!("custom:{kind}"))
-            .collect()
-    }
-
-    /// The asset files to write.
+    /// The files to write: the theme's assets, and the fonts in use.
     pub fn files(&self) -> Vec<OutputFile> {
-        self.assets.files()
+        let mut files = self.assets.files();
+        files.extend(self.fonts.files.iter().cloned());
+        files
     }
+}
+
+/// The kinds a theme draws itself (`custom:<kind>`): those with a template
+/// `nodes/<kind>.html`.
+fn nodes(theme: &Theme) -> Vec<String> {
+    theme
+        .templates
+        .keys()
+        .filter_map(|name| name.strip_prefix("nodes/")?.strip_suffix(".html"))
+        .map(|kind| format!("custom:{kind}"))
+        .collect()
 }
 
 /// The source path of the page being rendered (empty outside a page).
@@ -671,7 +762,7 @@ fn site_url(from: &str, url: &str) -> String {
 }
 
 /// Where a theme's `<head>` has the stylesheets of [`HTML_ASSETS`].
-const PLUGIN_CSS: &str = "<!--lsd-plugin-css-->";
+pub(crate) const PLUGIN_CSS: &str = "<!--lsd-plugin-css-->";
 
 /// `html`, a page rendered from the source `source`, with a link to each
 /// of `assets`, in order, with URLs relative to the page. Stylesheets
@@ -848,7 +939,6 @@ mod tests {
     use lsdocs_plugin_sdk::protocol::{
         CollectionParams, Entry, FormatInfo, HookProjectParams, HookProjectResult, InitializeParams,
     };
-    use std::path::PathBuf;
 
     fn site() -> SiteInfo {
         SiteInfo {
@@ -1331,6 +1421,20 @@ mod tests {
                 .fold(abs.clone(), |p, part| p.join(part))
                 .to_string_lossy()
                 .into_owned();
+            assert!(files.contains(&path), "{path} not in {files:?}");
+        }
+        // So do the stylesheet of a font and its files.
+        write(
+            &dir.join(".config/lsdocs/html/settings.toml"),
+            "[theme_settings]\nfont_code = \"mono.css\"\n",
+        );
+        write(
+            &dir.join("mono.css"),
+            "@font-face { font-family: M; src: url(m.woff2) }",
+        );
+        let files = setup();
+        for name in ["mono.css", "m.woff2"] {
+            let path = abs.join(name).to_string_lossy().into_owned();
             assert!(files.contains(&path), "{path} not in {files:?}");
         }
         std::fs::remove_dir_all(&dir).unwrap();
@@ -1907,6 +2011,7 @@ mod tests {
                 "scheme": "dark",
                 "language": "de",
                 "font_text": "Inter",
+                "font_code": "system",
                 "logo": "images/logo.svg",
                 "favicon": "images/icon.png",
                 "extra_css": ["css/extra.css"],
@@ -2176,6 +2281,46 @@ mod tests {
             paths[0].starts_with("_lsdocs/plain.") && paths[0].ends_with(".css"),
             "{paths:?}"
         );
+    }
+
+    /// The plugin takes fonts from the project that it is for, writes them,
+    /// links them and says what is odd about them.
+    #[tokio::test]
+    async fn fonts_of_the_project() {
+        let root = temp("project-fonts");
+        write(
+            &root.join("mono.css"),
+            "@font-face { font-family: M; src: url(m.woff2), url(https://x.org/m.ttf) }",
+        );
+        write(&root.join("m.woff2"), "M");
+        let mut setup = setup_with(
+            serde_json::json!({"theme_settings": {"font_code": "mono.css"}, "sitemap": false}),
+            SiteInfo::default(),
+        );
+        setup.params.project.root = Some(root.to_string_lossy().into_owned());
+        let ctx = lsdocs_plugin_sdk::testing::context(&setup);
+        let plugin = plugin();
+        deliver(&plugin, &ctx, "html-assets", vec![]).await;
+        deliver(&plugin, &ctx, "versions", vec![]).await;
+        let params = RenderParams {
+            document: doc("a.md"),
+            format: FormatInfo::default(),
+        };
+        let page = plugin.render(params, &ctx).await.unwrap();
+        let page = String::from_utf8(page.output).unwrap();
+        let (result, files) = files(&plugin, &ctx, vec![]).await;
+
+        let sheet = files.iter().find(|f| f.path.contains("/fonts/mono/mono."));
+        let link = format!("<link rel=\"stylesheet\" href=\"{}\">", sheet.unwrap().path);
+        assert!(page.contains(&link), "{page}");
+        assert!(files.iter().any(|f| f.path.contains("/fonts/mono/m.")));
+        let messages: Vec<&str> = result
+            .diagnostics
+            .iter()
+            .map(|d| d.message.as_str())
+            .collect();
+        assert_eq!(messages.len(), 1, "{messages:?}");
+        assert!(messages[0].contains("https://x.org/m.ttf"), "{messages:?}");
     }
 
     #[tokio::test]

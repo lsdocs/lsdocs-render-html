@@ -22,6 +22,9 @@ pub struct Theme {
     /// `search` in `theme.toml`: whether the theme uses the search index
     /// (`_lsdocs/search.json`), so it is written.
     pub search: bool,
+    /// `fonts` in `theme.toml`: the settings that name fonts (see
+    /// [`crate::fonts`]), that of the text first.
+    pub fonts: Vec<String>,
 }
 
 /// The built-in themes, embedded by `build.rs`.
@@ -48,6 +51,7 @@ impl Theme {
         }
         add(self.settings.to_string().as_bytes());
         add(&[u8::from(self.search)]);
+        add(self.fonts.join(" ").as_bytes());
         hasher.finalize().to_hex()[..16].to_owned()
     }
 
@@ -114,7 +118,10 @@ pub fn load(spec: &str, root: &Path, overrides: Option<&Path>) -> Result<Theme, 
     };
     for (path, bytes) in files {
         if path == "theme.toml" {
-            (theme.settings, theme.search) = manifest(spec, &bytes)?;
+            let manifest = manifest(spec, &bytes)?;
+            theme.settings = manifest.settings;
+            theme.search = manifest.search;
+            theme.fonts = manifest.fonts;
         } else {
             theme.add(&path, bytes, true)?;
         }
@@ -139,10 +146,17 @@ pub fn load(spec: &str, root: &Path, overrides: Option<&Path>) -> Result<Theme, 
     Ok(theme)
 }
 
-/// What `theme.toml` declares: its `[settings]` table and whether the
-/// theme uses search (`search`, a boolean, default false), the only keys
-/// it may have.
-fn manifest(spec: &str, bytes: &[u8]) -> Result<(toml::Table, bool), String> {
+/// What `theme.toml` declares. It may have no other keys.
+struct Manifest {
+    settings: toml::Table,
+    /// Default: false.
+    search: bool,
+    /// Names of settings whose defaults are strings. Default: none.
+    fonts: Vec<String>,
+}
+
+/// Reads a `theme.toml`.
+fn manifest(spec: &str, bytes: &[u8]) -> Result<Manifest, String> {
     let text = std::str::from_utf8(bytes)
         .map_err(|_| format!("theme `{spec}`: theme.toml is not UTF-8"))?;
     let mut table: toml::Table =
@@ -165,9 +179,31 @@ fn manifest(spec: &str, bytes: &[u8]) -> Result<(toml::Table, bool), String> {
             ));
         }
     };
+    let fonts = match table.remove("fonts") {
+        None => Some(Vec::new()),
+        Some(toml::Value::Array(names)) => names
+            .iter()
+            .map(|name| name.as_str().map(str::to_owned))
+            .collect(),
+        Some(_) => None,
+    };
+    let Some(fonts) = fonts else {
+        return Err(format!(
+            "theme `{spec}`: theme.toml: `fonts` must be an array of names of settings"
+        ));
+    };
+    if let Some(name) = fonts
+        .iter()
+        .find(|name| !settings.get(*name).is_some_and(toml::Value::is_str))
+    {
+        return Err(format!(
+            "theme `{spec}`: theme.toml: `fonts` names `{name}`, which is no setting \
+             with a string"
+        ));
+    }
     if let Some(key) = table.keys().next() {
         return Err(format!(
-            "theme `{spec}`: theme.toml: unknown key `{key}` (known: search, settings)"
+            "theme `{spec}`: theme.toml: unknown key `{key}` (known: fonts, search, settings)"
         ));
     }
     if let Some((key, _)) = settings.iter().find(|(_, value)| value.is_datetime()) {
@@ -175,7 +211,11 @@ fn manifest(spec: &str, bytes: &[u8]) -> Result<(toml::Table, bool), String> {
             "theme `{spec}`: theme.toml: setting `{key}` is a date, which settings cannot be"
         ));
     }
-    Ok((settings, search))
+    Ok(Manifest {
+        settings,
+        search,
+        fonts,
+    })
 }
 
 /// What the theme is read from, so a change to any of it can reload the
@@ -538,5 +578,22 @@ mod tests {
             settings(&defaults, None, file).unwrap(),
             serde_json::json!({"color": "red", "size": 1})
         );
+    }
+
+    #[test]
+    fn fonts_of_a_manifest() {
+        let read = |text: &str| manifest("mine", text.as_bytes());
+        let text = "fonts = [\"a\"]\n[settings]\na = \"system\"\nb = 1";
+        assert_eq!(read(text).unwrap().fonts, ["a"]);
+        assert!(read("").unwrap().fonts.is_empty());
+        for (text, part) in [
+            ("fonts = \"a\"", "must be an array"),
+            ("fonts = [1]", "must be an array"),
+            ("fonts = [\"a\"]", "names `a`"),
+            ("fonts = [\"b\"]\n[settings]\nb = 1", "names `b`"),
+        ] {
+            let error = read(text).err().unwrap();
+            assert!(error.contains(part), "{text}: {error}");
+        }
     }
 }

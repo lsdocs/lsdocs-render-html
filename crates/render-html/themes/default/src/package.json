@@ -1,10 +1,12 @@
 {
   "name": "lsdocs-theme-default",
   "private": true,
-  "description": "The default theme's scripts (TypeScript), compiled into ../assets/js, and the compiler of the themes' styles (Sass), both run by `nur gen theme`.",
+  "description": "The default theme's scripts (TypeScript), compiled into ../assets/js, the compiler of the themes' styles (Sass), and the fonts it ships, all used by `nur gen theme`.",
   "license": "Apache-2.0 OR MIT",
   "type": "module",
   "devDependencies": {
+    "@fontsource-variable/roboto": "6.0.1",
+    "@fontsource-variable/roboto-mono": "6.0.1",
     "@preact/signals-core": "1.14.5",
     "sasso": "0.23.4",
     "typescript": "7.0.2"

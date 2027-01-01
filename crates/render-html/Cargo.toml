@@ -14,11 +14,15 @@ workspace = true
 
 [dependencies]
 blake3.workspace = true
+fontsource_downloader.workspace = true
 lsdocs-icons.workspace = true
 lsdocs-plugin-sdk.workspace = true
 minijinja.workspace = true
+reqwest.workspace = true
+rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+tokio = { workspace = true, features = ["net", "rt", "time"] }
 toml.workspace = true
 
 [dev-dependencies]
