@@ -7,7 +7,7 @@
 {%- if theme.social %}
 <ul class="lsd-social">
 {%- for social in theme.social %}
-<li><a href="{{ social.link | url }}" title="{{ social.icon }}" aria-label="{{ social.icon }}">{{ icons.icon(social.icon) }}</a></li>
+<li><a href="{{ social.link | url }}" title="{{ social.title or social.icon }}" aria-label="{{ social.title or social.icon }}">{{ icons.icon(social.icon) }}</a></li>
 {%- endfor %}
 </ul>
 {%- endif %}

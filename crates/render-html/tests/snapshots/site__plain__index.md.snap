@@ -8,7 +8,8 @@ expression: html
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Test site</title>
-<link rel="stylesheet" href="_lsdocs/plain.79182bc9.css">
+<link rel="stylesheet" href="_lsdocs/plain.9ac34c55.css">
+<!--lsd-plugin-css-->
 </head>
 <body class="has-nav">
 <header><a href="index.html">Test site</a></header>
@@ -78,6 +79,15 @@ name = &quot;test&quot;
 <p>uv sync</p>
 </div>
 </lsd-tabs>
+<p>Pick a book <span class="lsd-ii" style="--lsd-ii: var(--lsd-ii-material-library); --lsd-ii-ratio: 1" aria-hidden="true"></span>.</p>
+<details class="lsd-admonition" data-kind="tip" open>
+<summary class="lsd-admonition-title">Tip</summary>
+<p>It folds.</p>
+</details>
+<details class="lsd-admonition" data-kind="seealso">
+<summary class="lsd-admonition-title">See also</summary>
+<p>It folds.</p>
+</details>
 
 <nav class="pager" aria-label="Pages">
 <a class="next" href="guide/setup.html">Setup &rarr;</a>

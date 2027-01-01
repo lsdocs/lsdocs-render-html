@@ -334,6 +334,20 @@
   .lsd-align-middle { vertical-align: middle; }
   .lsd-align-bottom { vertical-align: bottom; }
 
+  /* Icons in text: a mask over the color of the text, as high as the text.
+     Without `exact`, browsers leave out backgrounds when they print. */
+  .lsd-ii {
+    display: inline-block;
+    height: 1em;
+    width: calc(1em * var(--lsd-ii-ratio, 1));
+    vertical-align: -0.125em;
+    background: currentColor;
+    -webkit-mask: var(--lsd-ii) center / contain no-repeat;
+    mask: var(--lsd-ii) center / contain no-repeat;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
   /* Admonitions: a colored edge and a tinted title with an icon; the kind
      picks the color and icon. */
   .lsd-admonition {
@@ -384,10 +398,60 @@
       background: var(--lsd-kind);
       -webkit-mask: var(--lsd-kind-icon) center / contain no-repeat;
       mask: var(--lsd-kind-icon) center / contain no-repeat;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
     }
+  }
+  /* One that folds: a chevron at the end of its title, which turns. */
+  summary.lsd-admonition-title {
+    display: block;
+    padding-right: 2.4rem;
+    cursor: pointer;
+
+    &::-webkit-details-marker { display: none; }
+    &:focus-visible { outline-offset: -2px; }
+    &::after {
+      content: "";
+      position: absolute;
+      right: 0.75rem;
+      top: 0.65rem;
+      width: 1.1rem;
+      height: 1.1rem;
+      background: var(--lsd-kind);
+      -webkit-mask: var(--lsd-icon-chevron) center / contain no-repeat;
+      mask: var(--lsd-icon-chevron) center / contain no-repeat;
+      transition: transform 0.2s;
+    }
+    [open] > &::after { transform: rotate(90deg); }
+  }
+  @media not print {
+    :not([open]) > summary.lsd-admonition-title { margin-bottom: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    summary.lsd-admonition-title::after { transition: none; }
+  }
+  /* Forced colors take every background but the system's. */
+  @media (forced-colors: active) {
+    .lsd-ii, .lsd-admonition-title::before, summary.lsd-admonition-title::after { background: CanvasText; }
+    a .lsd-ii { background: LinkText; }
+  }
+  @media print {
+    .lsd-admonition::details-content { content-visibility: visible; }
+    /* The mask reaches past what is painted, or Chrome leaves a thin line
+       at its edge. */
+    .lsd-ii, .lsd-admonition-title::before {
+      box-sizing: content-box;
+      padding: 1px;
+      margin: -1px;
+      background-clip: content-box;
+      -webkit-mask-origin: content-box;
+      mask-origin: content-box;
+    }
+    summary.lsd-admonition-title::after { display: none; }
   }
   /* The admonition icons, drawn for lsdocs (24 by 24, filled). */
   :root {
+    --lsd-icon-chevron: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.4 4.3 17.1 12l-7.7 7.7L8 18.3l6.3-6.3L8 5.7z"/></svg>');
     --lsd-icon-note: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 3h11l5 5v13H4zm10 1.5V9h4.5zM7 12v1.5h10V12zm0 3.5V17h7v-1.5z"/></svg>');
     --lsd-icon-info: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-1.25 5h2.5v2.5h-2.5zm0 4h2.5v6h-2.5z"/></svg>');
     --lsd-icon-tip: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2zM9 19h6v1.5a1.5 1.5 0 0 1-1.5 1.5h-3A1.5 1.5 0 0 1 9 20.5z"/></svg>');

@@ -77,6 +77,7 @@
 {%- if theme.favicon %}
 <link rel="icon" href="{{ theme.favicon | url }}">
 {%- endif %}
+<!--lsd-plugin-css-->
 {%- for css in theme.extra_css %}
 <link rel="stylesheet" href="{{ css | url }}">
 {%- endfor %}

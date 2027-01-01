@@ -9,8 +9,8 @@
 use std::ops::Range;
 
 use lsdocs_plugin_sdk::doctree::{
-    Admonition, Align, Caption, CodeBlock, Custom, Document, Heading, ImageAlign, Link, LinkTarget,
-    Node,
+    Admonition, Align, Caption, CodeBlock, Collapsible, Custom, Document, Heading, ImageAlign,
+    Link, LinkTarget, Node,
 };
 use lsdocs_plugin_sdk::relative_path;
 
@@ -86,7 +86,15 @@ pub fn link_href(from: &str, link: &Link) -> String {
     }
 }
 
-/// `note` becomes `Note`.
+/// The title of an admonition that has none: `note` becomes `Note`.
+fn kind_title(kind: &str) -> String {
+    if kind == "seealso" {
+        return "See also".into();
+    }
+    capitalize(&kind.replace(['-', '_'], " "))
+}
+
+/// `s` with its first letter in upper case.
 fn capitalize(s: &str) -> String {
     let mut chars = s.chars();
     match chars.next() {
@@ -616,15 +624,22 @@ fn render(opts: &Page<'_>, node: &Node, out: &mut String) {
             out.push('>');
         }
         Node::LineBreak(_) => out.push_str("<br>\n"),
+        // One that folds needs no script: it is a `details`.
         Node::Admonition(n) => {
-            let title = n.title.clone().unwrap_or_else(|| capitalize(&n.kind));
+            let (tag, title_tag, open) = match n.collapsible {
+                None => ("div", "p", ""),
+                Some(Collapsible::Open) => ("details", "summary", " open"),
+                Some(Collapsible::Closed) => ("details", "summary", ""),
+            };
+            let title = n.title.clone().unwrap_or_else(|| kind_title(&n.kind));
             out.push_str(&format!(
-                "<div class=\"lsd-admonition\" data-kind=\"{}\">\n<p class=\"lsd-admonition-title\">{}</p>\n",
+                "<{tag} class=\"lsd-admonition\" data-kind=\"{}\"{open}>\n\
+                 <{title_tag} class=\"lsd-admonition-title\">{}</{title_tag}>\n",
                 escape(&n.kind),
                 escape(&title)
             ));
             children(opts, &n.children, out);
-            out.push_str("</div>\n");
+            out.push_str(&format!("</{tag}>\n"));
         }
         Node::DefinitionList(n) => {
             out.push_str("<dl class=\"lsd-definition-list\">\n");
@@ -755,6 +770,26 @@ fn render(opts: &Page<'_>, node: &Node, out: &mut String) {
                 }
             }
             out.push_str("</p>\n");
+        }
+        // An icon (the `extras` plugin's role `ii`), by the CSS variable
+        // that holds it.
+        Node::Custom(n)
+            if n.kind == "icon" && n.attrs.get("variable").is_some_and(|v| v.is_string()) =>
+        {
+            let attr = |key: &str| n.attrs.get(key).and_then(serde_json::Value::as_str);
+            let ratio = n.attrs.get("ratio").and_then(serde_json::Value::as_f64);
+            out.push_str(&format!(
+                "<span class=\"lsd-ii\" style=\"--lsd-ii: var({}); --lsd-ii-ratio: {}\"",
+                escape(attr("variable").unwrap_or_default()),
+                ratio.unwrap_or(1.0)
+            ));
+            match attr("title").map(escape) {
+                Some(title) => out.push_str(&format!(
+                    " role=\"img\" aria-label=\"{title}\" title=\"{title}\"></span>"
+                )),
+                // Decoration, which screen readers pass over.
+                None => out.push_str(" aria-hidden=\"true\"></span>"),
+            }
         }
         // An inline custom node: a span, or one of a few inline elements.
         Node::Custom(n) if n.attrs.get("inline") == Some(&serde_json::Value::Bool(true)) => {
@@ -1235,6 +1270,76 @@ mod tests {
             html.contains("<p class=\"lsd-admonition-title\">Warning</p>"),
             "{html}"
         );
+    }
+
+    #[test]
+    fn folding_admonitions() {
+        use lsdocs_plugin_sdk::doctree::{Admonition, Collapsible};
+        let html = |collapsible| {
+            render_nodes(vec![Node::Admonition(Admonition {
+                kind: "note".into(),
+                collapsible,
+                children: vec![paragraph("Body.")],
+                ..Admonition::default()
+            })])
+        };
+        let title =
+            "<summary class=\"lsd-admonition-title\">Note</summary>\n<p>Body.</p>\n</details>";
+        assert_eq!(
+            html(Some(Collapsible::Open)).trim(),
+            format!("<details class=\"lsd-admonition\" data-kind=\"note\" open>\n{title}")
+        );
+        assert_eq!(
+            html(Some(Collapsible::Closed)).trim(),
+            format!("<details class=\"lsd-admonition\" data-kind=\"note\">\n{title}")
+        );
+        assert!(!html(None).contains("<details"));
+    }
+
+    #[test]
+    fn default_titles() {
+        use lsdocs_plugin_sdk::doctree::Admonition;
+        for (kind, title) in [
+            ("seealso", "See also"),
+            ("todo", "Todo"),
+            ("reading-list", "Reading list"),
+        ] {
+            let html = render_nodes(vec![Node::Admonition(Admonition {
+                kind: kind.into(),
+                ..Admonition::default()
+            })]);
+            assert!(
+                html.contains(&format!("<p class=\"lsd-admonition-title\">{title}</p>")),
+                "{html}"
+            );
+        }
+    }
+
+    #[test]
+    fn icons_in_text() {
+        let icon = |attrs| render_nodes(vec![custom("icon", attrs, Vec::new())]);
+        let variable = "--lsd-ii-material-library";
+        assert_eq!(
+            icon(
+                serde_json::json!({"name": "material/library", "variable": variable, "ratio": 1.0})
+            ),
+            "<span class=\"lsd-ii\" style=\"--lsd-ii: var(--lsd-ii-material-library); \
+             --lsd-ii-ratio: 1\" aria-hidden=\"true\"></span>"
+        );
+        assert_eq!(
+            icon(serde_json::json!({
+                "name": "a.svg", "variable": variable, "ratio": 1.25, "title": "The \"library\"",
+            })),
+            "<span class=\"lsd-ii\" style=\"--lsd-ii: var(--lsd-ii-material-library); \
+             --lsd-ii-ratio: 1.25\" role=\"img\" aria-label=\"The &quot;library&quot;\" \
+             title=\"The &quot;library&quot;\"></span>"
+        );
+        // No ratio: a square.
+        let html = icon(serde_json::json!({"variable": variable}));
+        assert!(html.contains("--lsd-ii-ratio: 1\""), "{html}");
+        // Another plugin's node of that kind.
+        let html = icon(serde_json::json!({"name": "x"}));
+        assert!(html.contains("<div class=\"lsd-icon\""), "{html}");
     }
 
     #[test]

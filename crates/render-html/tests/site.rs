@@ -11,8 +11,8 @@
 use std::path::{Path, PathBuf};
 
 use lsdocs_plugin_sdk::doctree::{
-    CodeBlock, Custom, DefinitionDescription, DefinitionList, DefinitionTerm, Document, Heading,
-    Link, Node, ObjectTarget, Paragraph, Section, Strong, text,
+    Admonition, CodeBlock, Collapsible, Custom, DefinitionDescription, DefinitionList,
+    DefinitionTerm, Document, Heading, Link, Node, ObjectTarget, Paragraph, Section, Strong, text,
 };
 use lsdocs_plugin_sdk::protocol::SiteInfo;
 use lsdocs_render_html::{Options, Prepared, render_page, theme};
@@ -93,6 +93,24 @@ fn pages() -> Vec<Document> {
         children: vec![tab("Rust", "cargo build"), tab("Python", "uv sync")],
         ..Custom::default()
     }));
+    // An icon (from the extras plugin) and admonitions that fold.
+    index.children.push(paragraph(vec![
+        text("Pick a book "),
+        custom(
+            "icon",
+            json!({"name": "material/library", "variable": "--lsd-ii-material-library", "ratio": 1.0}),
+            Vec::new(),
+        ),
+        text("."),
+    ]));
+    for (kind, collapsible) in [("tip", Collapsible::Open), ("seealso", Collapsible::Closed)] {
+        index.children.push(Node::Admonition(Admonition {
+            kind: kind.into(),
+            collapsible: Some(collapsible),
+            children: vec![paragraph(vec![text("It folds.")])],
+            ..Admonition::default()
+        }));
+    }
     let mut setup = parse("guide/setup.md");
     setup
         .metadata
