@@ -1,6 +1,9 @@
 @use "shared/styles/icons";
 @use "shared/styles/mask";
 
+// The light colors here are also those of printed books: lsdocs-plugin-sdk's
+// crates/plugin-sdk/src/print/colors.rs has them too.
+//
 // Admonitions: a colored edge and a tinted title with an icon; the kind
 // picks the color and icon.
 .lsd-admonition {

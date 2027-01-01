@@ -1,5 +1,8 @@
 @use "hidden";
 
+// The light colors here are also those of printed books: lsdocs-plugin-sdk's
+// crates/plugin-sdk/src/print/colors.rs has them too.
+//
 // Code.
 code, pre, kbd, samp { font-family: var(--lsd-font-code); }
 code {

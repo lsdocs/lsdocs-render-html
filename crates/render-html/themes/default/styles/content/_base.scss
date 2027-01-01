@@ -1,5 +1,8 @@
 @use "breakpoints";
 
+// The light colors here are also those of printed books: lsdocs-plugin-sdk's
+// crates/plugin-sdk/src/print/colors.rs has them too.
+
 :root {
   // The color scheme: `data-lsd-scheme` on <html> is "light", "dark" or
   // "auto" (the system's). Colors are light-dark() pairs.
