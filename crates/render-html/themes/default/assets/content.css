@@ -487,12 +487,14 @@
     display: flex;
     overflow-x: auto;
     margin-bottom: 0.75em;
-    border-bottom: 1px solid var(--lsd-border);
+    /* Not a border: buttons that overlap one would make the bar scroll
+       vertically. */
+    box-shadow: inset 0 -1px var(--lsd-border);
     scrollbar-width: thin;
   }
   .lsd-tab-button {
     flex: none;
-    margin: 0 0 -1px;
+    margin: 0;
     padding: 0.5em 0.9em;
     font: inherit;
     font-size: 0.8em;
