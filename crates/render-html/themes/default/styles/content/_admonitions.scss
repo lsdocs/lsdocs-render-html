@@ -35,7 +35,8 @@
   &[data-kind="danger"] { --lsd-kind: #ff1744; }
   &[data-kind="bug"] { --lsd-kind: #f50057; }
   &[data-kind="example"], &[data-kind="todo"] { --lsd-kind: #7c4dff; }
-  &[data-kind="quote"], &[data-kind="seealso"] { --lsd-kind: #9e9e9e; }
+  &[data-kind="seealso"] { --lsd-kind: #ab47bc; }
+  &[data-kind="quote"] { --lsd-kind: #9e9e9e; }
 }
 .lsd-admonition-title {
   position: relative;

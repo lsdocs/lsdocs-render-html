@@ -631,7 +631,11 @@
     --lsd-kind: #7c4dff;
   }
 
-  .lsd-admonition[data-kind=quote], .lsd-admonition[data-kind=seealso] {
+  .lsd-admonition[data-kind=seealso] {
+    --lsd-kind: #ab47bc;
+  }
+
+  .lsd-admonition[data-kind=quote] {
     --lsd-kind: #9e9e9e;
   }
 
