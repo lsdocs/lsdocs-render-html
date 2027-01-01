@@ -138,7 +138,7 @@
 //! page, with its metadata), `html-search-entries` and
 //! `html-drawn-files`, and writing the host's `files` collection.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
@@ -149,10 +149,10 @@ use lsdocs_plugin_sdk::hooks::{
 };
 use lsdocs_plugin_sdk::html::{escape, output_path, rewrite_link};
 use lsdocs_plugin_sdk::protocol::{
-    ConfigInfo, Data, Diagnostic, FileEntry, ProjectInfo, RenderFormat, RenderParams, RenderResult,
-    RenderedPage, Severity, SiteInfo, Stage,
+    ConfigInfo, Data, Diagnostic, FileContent, FileEntry, ProjectInfo, RenderFormat, RenderParams,
+    RenderResult, RenderedPage, Severity, SiteInfo, Stage,
 };
-use lsdocs_plugin_sdk::shape::OutputPath;
+use lsdocs_plugin_sdk::shape::{File, OutputPath};
 use lsdocs_plugin_sdk::{
     Context, Plugin, PluginError, PluginResult, Renderer, Shape, relative_path,
 };
@@ -384,11 +384,18 @@ impl RunProject for Files {
         let entries = ctx.entries(&search::SEARCH_ENTRIES)?;
         self.html.files(&pages, &entries, ctx, out)?;
         let drawn = ctx.entries(&DRAWN_FILES)?;
-        let mut written = HashSet::new();
+        // Pages that show one icon name one file. Two that differ stay, for
+        // the host to tell of.
+        let mut written: HashMap<&str, &FileContent> = HashMap::new();
         for file in drawn.iter().map(|e| &e.value) {
-            if written.insert(file.path.as_str()) {
-                out.add(&FILES, file.clone())?;
+            if let Some(earlier) = written.get(file.path.as_str()) {
+                let read = |content: &FileContent| ctx.stash().read(&File(content.clone()));
+                if **earlier == file.content || read(earlier)? == read(&file.content)? {
+                    continue;
+                }
             }
+            written.insert(&file.path, &file.content);
+            out.add(&FILES, file.clone())?;
         }
         Ok(())
     }
@@ -839,8 +846,7 @@ mod tests {
     use super::*;
     use lsdocs_plugin_sdk::doctree::{Heading, Link, Node, Paragraph, text};
     use lsdocs_plugin_sdk::protocol::{
-        CollectionParams, Entry, FileContent, FormatInfo, HookProjectParams, HookProjectResult,
-        InitializeParams,
+        CollectionParams, Entry, FormatInfo, HookProjectParams, HookProjectResult, InitializeParams,
     };
     use std::path::PathBuf;
 
@@ -2443,14 +2449,20 @@ mod tests {
         for name in ["pages", "html-search-entries"] {
             deliver(&plugin, &ctx, name, vec![]).await;
         }
-        let file = |page, path: &str| {
-            let file = FileEntry::new(path, FileContent::Bytes(b"svg".to_vec()));
+        let file = |page, path: &str, content: FileContent| {
+            let file = FileEntry::new(path, content);
             (Some(page), serde_json::to_value(file).unwrap())
         };
+        let bytes = |bytes: &[u8]| FileContent::Bytes(bytes.to_vec());
+        // The stash of another plugin that draws the same icon.
+        let stashed = ctx.stash().write("other/a.svg", b"svg").unwrap().0;
         let drawn = vec![
-            file("a.md", "_icons/a.svg"),
-            file("b.md", "_icons/a.svg"),
-            file("b.md", "_icons/b.svg"),
+            file("a.md", "_icons/a.svg", bytes(b"svg")),
+            file("b.md", "_icons/a.svg", bytes(b"svg")),
+            file("b.md", "_icons/a.svg", stashed),
+            file("b.md", "_icons/b.svg", bytes(b"svg")),
+            // Another file: the host tells of two with one path.
+            file("c.md", "_icons/b.svg", bytes(b"other")),
         ];
         deliver(&plugin, &ctx, "html-drawn-files", drawn).await;
         let params = HookProjectParams {
@@ -2463,7 +2475,7 @@ mod tests {
             .map(|f| f.path)
             .filter(|path| path.starts_with("_icons/"))
             .collect();
-        assert_eq!(paths, ["_icons/a.svg", "_icons/b.svg"]);
+        assert_eq!(paths, ["_icons/a.svg", "_icons/b.svg", "_icons/b.svg"]);
     }
 
     #[test]
