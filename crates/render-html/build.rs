@@ -1,7 +1,7 @@
 //! Embeds the built-in themes (`themes/<name>/`) in the plugin: each
 //! theme's `theme.toml` and the files under its `templates/` and `assets/`
 //! become `$OUT_DIR/themes.rs`, a table of `include_bytes!`. Other files
-//! (a theme's TypeScript sources, its tests) are left out.
+//! (a theme's Sass and TypeScript sources, its tests) are left out.
 
 use std::error::Error;
 use std::fmt::Write as _;

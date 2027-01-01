@@ -59,12 +59,8 @@ shows them. `nur ci` runs what CI runs: run it before committing. Tools:
   `nur gen theme` (sasso and tsc); never hand-edit them. `nur test theme`
   type-checks, runs the components' `node:test` suite and fails when the
   compiled output is stale. Only theme work needs Node.js.
-- Styles are standard Sass (`@use`, no `@import`), for the built-in themes
-  only: the renderer takes the CSS in a theme's `assets/` as it is. What a
-  site, a setting or the color scheme changes is a `--lsd-` property; a
-  Sass variable is for what is fixed, such as a breakpoint. Browsers and
-  Sass give a rule nested in a list of selectors a different specificity:
-  nest only where the list's selectors are equally specific.
+- Sass is for the built-in themes only; `crates/render-html/THEMES.md` has
+  the rules for it.
 - Snapshots (`crates/render-html/tests/snapshots/`): after an intended
   change to the output, `INSTA_UPDATE=always cargo test --test site`
   (through `nur` or with `LSDOCS_ORG_DIR`) and read the new snapshots.

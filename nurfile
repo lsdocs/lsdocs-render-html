@@ -172,29 +172,31 @@ def theme-compile [src: string, out: string]: nothing -> nothing {
     cp --force ($src | path join vendor LICENSE) ($out | path join vendor LICENSE.txt)
 }
 
-# The themes' stylesheets to compile: each `<theme>/styles/<name>.scss`, but
-# not the partials (`_<name>.scss`), which others load. `css` is the
-# compiled file's path in `themes/`.
-def theme-styles [themes: string]: nothing -> table<scss: string, css: string> {
-    glob --no-dir ($themes | path join "*" styles "*.scss" | str replace --all '\' '/')
-    | where {|f| not ($f | path basename | str starts-with "_") }
-    | sort
-    | each {|f|
-        let theme = $f | path dirname | path dirname | path basename
-        {scss: $f, css: $"($theme)/assets/($f | path parse | get stem).css"}
+# Compile the themes' Sass, each `<theme>/styles/<name>.scss`, into
+# `<out>/<theme>/assets/<name>.css` (`out`: a fresh directory; Node.js on
+# PATH). Partials (`_<name>.scss`) are left out: others load them. With
+# the sasso of `src`, by its command line, since on Windows its JavaScript
+# API does not find partials, and as WebAssembly, the same on every platform.
+def theme-compile-styles [src: string, themes: string, out: string]: nothing -> nothing {
+    let sasso = $src | path join node_modules sasso cli.mjs
+    rm --recursive --force $out
+    let sources = glob --no-dir ($themes | path join "*" styles "*.scss" | str replace --all '\' '/')
+    for scss in ($sources | where {|f| not ($f | path basename | str starts-with "_") } | sort) {
+        let theme = $scss | path dirname | path dirname | path basename
+        let css = $out | path join $theme assets $"($scss | path parse | get stem).css"
+        mkdir ($css | path dirname)
+        with-env {SASSO_ENGINE: wasm} {
+            run-cmd node $sasso --style=expanded --no-source-map --no-error-css $scss $css
+        }
     }
 }
 
-# Compile the themes' Sass (with the sasso of `src`, Node.js on PATH) into
-# `out`, laid out as `themes/` is. By its command line: on Windows its
-# JavaScript API does not find partials.
-def theme-compile-styles [src: string, themes: string, out: string]: nothing -> nothing {
-    let sasso = $src | path join node_modules sasso cli.mjs
-    for style in (theme-styles $themes) {
-        let css = $out | path join $style.css
-        mkdir ($css | path dirname)
-        run-cmd node $sasso --style=expanded --no-source-map --no-error-css $style.scss $css
-    }
+# The themes' stylesheets in `dir` (laid out as `themes/`): each one's path
+# there and its contents' hash.
+def theme-stylesheets [dir: string]: nothing -> table {
+    glob --no-dir ($dir | path join "*" assets "*.css" | str replace --all '\' '/')
+    | each {|f| {path: ($f | path relative-to $dir | str replace --all '\' '/'), hash: (open --raw $f | hash sha256)} }
+    | sort-by path
 }
 
 # A directory's files, by path relative to it, with their contents' hash.
@@ -217,7 +219,14 @@ def "nur gen theme" [] {
         npm-install
         theme-vendor $src ($src | path join vendor)
         theme-compile $src ($env.PWD | path join .. assets js)
-        theme-compile-styles $src $themes $themes
+        # Not in place: after an error the stylesheets are as they were.
+        let styles = mktemp --directory | path join styles
+        theme-compile-styles $src $themes $styles
+        for old in (theme-stylesheets $themes) { rm ($themes | path join $old.path) }
+        for new in (theme-stylesheets $styles) {
+            cp ($styles | path join $new.path) ($themes | path join $new.path)
+        }
+        rm --recursive --force ($styles | path dirname)
     }
 }
 
@@ -242,13 +251,9 @@ def "nur test theme" [] {
         }
         let themes = $root | path join $THEMES
         let styles = $check | path join styles
-        rm --recursive --force $styles
         theme-compile-styles $src $themes $styles
-        for style in (theme-styles $themes) {
-            let committed = $themes | path join $style.css
-            if not ($committed | path exists) or (open --raw $committed | hash sha256) != (open --raw ($styles | path join $style.css) | hash sha256) {
-                error make --unspanned {msg: $"($THEMES)/($style.css) is stale: run `nur gen theme`"}
-            }
+        if (theme-stylesheets $styles) != (theme-stylesheets $themes) {
+            error make --unspanned {msg: $"($THEMES)/*/assets/*.css are stale: run `nur gen theme`"}
         }
         cd ($root | path join $THEME)
         # Node.js warns that its localStorage needs a file: the tests check
