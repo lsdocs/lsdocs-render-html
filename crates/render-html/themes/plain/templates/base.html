@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}{% if site.title and site.title != page.title %}{{ page.title }} | {{ site.title }}{% else %}{{ page.title }}{% endif %}{% endblock %}</title>
 <link rel="stylesheet" href="{{ asset('plain.css') }}">
+<!--lsd-plugin-css-->
 {%- block head %}{% endblock %}
 </head>
 <body{% if page.nav %} class="has-nav"{% endif %}>

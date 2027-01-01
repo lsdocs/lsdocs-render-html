@@ -85,10 +85,25 @@ img { max-width: 100%; }
 .lsd-anchor { margin-left: 0.25rem; color: var(--muted); text-decoration: none; opacity: 0; }
 h1:hover .lsd-anchor, h2:hover .lsd-anchor, h3:hover .lsd-anchor, h4:hover .lsd-anchor,
 h5:hover .lsd-anchor, h6:hover .lsd-anchor, .lsd-anchor:focus { opacity: 1; }
-.lsd-admonition { margin: 1rem 0; padding: 0.5rem 1rem; background: var(--soft);
-  border-left: 4px solid var(--accent); border-radius: 6px; }
+.lsd-ii { display: inline-block; height: 1em; width: calc(1em * var(--lsd-ii-ratio, 1));
+  vertical-align: -0.125em; background: currentColor; -webkit-mask: var(--lsd-ii) center / contain no-repeat;
+  mask: var(--lsd-ii) center / contain no-repeat; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+@media (forced-colors: active) {
+  .lsd-ii { background: CanvasText; }
+  a .lsd-ii { background: LinkText; }
+}
+.lsd-admonition { --lsd-kind: var(--accent); margin: 1rem 0; padding: 0.5rem 1rem;
+  background: var(--soft); border-left: 4px solid var(--lsd-kind); border-radius: 6px; }
 .lsd-admonition[data-kind="warning"], .lsd-admonition[data-kind="caution"],
-.lsd-admonition[data-kind="important"] { border-left-color: var(--hl-keyword); }
+.lsd-admonition[data-kind="important"] { --lsd-kind: var(--hl-keyword); }
+summary.lsd-admonition-title { cursor: pointer; }
+@media not print { :not([open]) > summary.lsd-admonition-title { margin-bottom: 0; } }
+@media print {
+  .lsd-admonition::details-content { content-visibility: visible; }
+  /* The mask reaches past what is painted, or Chrome leaves a thin line at its edge. */
+  .lsd-ii { box-sizing: content-box; padding: 1px; margin: -1px; background-clip: content-box;
+    -webkit-mask-origin: content-box; mask-origin: content-box; }
+}
 .lsd-admonition > :last-child { margin-bottom: 0; }
 .lsd-admonition-title { margin: 0 0 0.25rem; font-weight: 600; }
 dt { font-weight: 600; }

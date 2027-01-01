@@ -24,9 +24,12 @@ handle `VERSIONS`):
 - `html-assets`: stylesheets and scripts added to every page. Each entry
   is `{path: output-path, kind: "css" | "js"}`, e.g.
   `{"path": "ext/style.css", "kind": "css"}`. Every page links each
-  entry, in entry order, just before `</head>`, with a URL relative to
-  the page: a `css` as `<link rel="stylesheet" href>`, a `js` as
-  `<script src defer>`. The writer writes the file itself, through the
+  entry, in entry order, with a URL relative to the page: a `js` as
+  `<script src defer>` just before `</head>`, a `css` as
+  `<link rel="stylesheet" href>` where the theme's `<head>` has the
+  comment `<!--lsd-plugin-css-->`, else just before `</head>`. The
+  built-in themes have it after their own stylesheets and before the
+  site's (`extra_css`), which so have the last word. The writer writes the file itself, through the
   host's `files` collection. Write it before render (a project hook of
   a stage up to `layout`).
 - `versions`: in a versioned build, one entry from the plugin building
@@ -67,6 +70,12 @@ Items marked `[ ]` under TODO are also limitations until done.
   blocks titled `argument` and `options` (their values as JSON, if set)
   and `content` (plain). A `custom` node without `content` is still an
   empty `div`.
+- An icon (`custom:icon`, from the role `ii` of `extras`) is a mask over
+  the color of the text, so it has one color. Its SVG is a CSS variable of
+  the stylesheet that `extras` adds. As with an image, a line can break
+  between an icon and the punctuation after it.
+- Printed, an admonition that folds is open in browsers with
+  `::details-content`; in others it prints as the reader left it.
 - Links in a code block (its `children`) are put into its highlighted
   HTML if the texts are the same. If not (a reference that got other text
   when it was resolved), the children are shown without highlighting, and
@@ -102,10 +111,6 @@ Items marked `[ ]` under TODO are also limitations until done.
 
 ## TODO
 
-- [ ] The `default` theme's social icons are a few generic ones drawn for
-      it (`link`, `mail`, `rss`, `chat`, `code`) or an image; brand marks
-      (from Simple Icons, CC0) are only used for the repository link
-      (`repo_url`) so far.
 - [ ] A language picker from ReadTheDocs' `projects.translations` (and
       lsdocs' own translations, once i18n builds exist).
 
@@ -114,9 +119,9 @@ From the flagship theme's plan (Phase 13):
 - [~] Content components themes style. Done: content tabs (`tab-set` /
       `tab-item` directives, sphinx-design's names, in the `extras`
       plugin, for both parsers), buttons (`button-link` / `button-ref`,
-      the same way), and copy buttons, line numbers, highlighted lines
-      and code block titles. Not done, and on the TODO list: icons and
-      emoji, MkDocs-style `===` tab blocks, and MkDocs' button syntax
+      the same way), copy buttons, line numbers, highlighted lines
+      and code block titles, icons (the role `ii` of `extras`) and
+      admonitions that fold. Not done, and on the TODO list: emoji, MkDocs-style `===` tab blocks, and MkDocs' button syntax
       (`[text](url){ .md-button }`, which needs attribute lists in the
       Markdown parser).
 - [ ] Instant navigation, code annotations, navigation tabs.

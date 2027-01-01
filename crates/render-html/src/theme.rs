@@ -322,38 +322,60 @@ pub fn settings(
     Ok(merged)
 }
 
+/// Whether `name` is meant as an icon of a pack (`simple/mastodon`), not
+/// as a path or URL of an image: no icon has a `.` in its name.
+pub fn is_pack_icon(name: &str) -> bool {
+    lsdocs_icons::is_pack_name(name) && !name.contains('.')
+}
+
 /// Checks the insides of the built-in `default` theme's array settings,
 /// whose defaults (empty) cannot say what their elements are:
-/// `extra_css` and `extra_js` are strings, `social` tables of an `icon`
-/// and a `link` string. An error names `file`.
-pub fn check_default_theme(values: &Value, file: &str) -> Result<(), String> {
-    let elements = |key: &str| {
-        values
-            .get(key)
-            .and_then(Value::as_array)
-            .map(Vec::as_slice)
-            .unwrap_or_default()
-    };
+/// `extra_css` and `extra_js` are strings, `social` tables of an `icon`, a
+/// `link` and, if wanted, a `title` (strings). An entry of `social`
+/// without a title gets its icon's. An error names `file`.
+pub fn check_default_theme(values: &mut Value, file: &str) -> Result<(), String> {
     for key in ["extra_css", "extra_js"] {
-        if !elements(key).iter().all(Value::is_string) {
+        let strings = |v: &Value| {
+            v.as_array()
+                .is_some_and(|all| all.iter().all(Value::is_string))
+        };
+        if !values.get(key).is_none_or(strings) {
             return Err(format!(
                 "{file}: theme setting `{key}` must be an array of strings"
             ));
         }
     }
-    let link = |value: &Value| {
-        value.as_object().is_some_and(|link| {
-            link.len() == 2
-                && ["icon", "link"]
-                    .iter()
-                    .all(|key| link.get(*key).is_some_and(Value::is_string))
-        })
-    };
-    if !elements("social").iter().all(link) {
-        return Err(format!(
-            "{file}: theme setting `social` must be an array of tables of an `icon` \
-             and a `link` (strings), e.g. {{ icon = \"mail\", link = \"mailto:...\" }}"
-        ));
+    let social = values.get_mut("social").and_then(Value::as_array_mut);
+    for entry in social.into_iter().flatten() {
+        let icon = entry.as_object().and_then(|entry| {
+            let known = |(key, value): (&String, &Value)| {
+                matches!(key.as_str(), "icon" | "link" | "title") && value.is_string()
+            };
+            (entry.contains_key("link") && entry.iter().all(known))
+                .then(|| entry.get("icon")?.as_str().map(str::to_owned))?
+        });
+        let Some(icon) = icon else {
+            return Err(format!(
+                "{file}: theme setting `social` must be an array of tables of an `icon`, \
+                 a `link` and optionally a `title` (strings), e.g. \
+                 {{ icon = \"mail\", link = \"mailto:...\" }}"
+            ));
+        };
+        let title = match lsdocs_icons::find(&icon) {
+            Some(found) => found.title,
+            None if is_pack_icon(&icon) => {
+                return Err(format!(
+                    "{file}: theme setting `social`: no icon pack has an icon `{icon}`"
+                ));
+            }
+            None => icon,
+        };
+        if let Some(entry) = entry.as_object_mut() {
+            let given = entry.get("title").and_then(Value::as_str);
+            if given.is_none_or(str::is_empty) {
+                entry.insert("title".into(), Value::String(title));
+            }
+        }
     }
     Ok(())
 }

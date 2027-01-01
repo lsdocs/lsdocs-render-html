@@ -63,6 +63,11 @@
 //! `path` (under `assets/`), and `asset_importmap()`, an import map from
 //! each JavaScript module's unhashed URL to its hashed one, so that a
 //! theme's modules import each other by their plain relative names.
+//! `pack_icon(name)` is the SVG of an icon of `lsdocs-icons`
+//! (`material/library`), in place and hidden from screen readers;
+//! `class="..."` gives it a class. It has no size and is black unless the
+//! theme's CSS says otherwise (`width`, `fill: currentColor`). The test `pack_icon` says whether a
+//! name is one for it (`{% if name is pack_icon %}`).
 //!
 //! Assets are written to `_lsdocs/`, each name carrying a hash of the
 //! file's contents (`_lsdocs/js/main.1a2b3c4d.js`), by the hook `files`
@@ -104,7 +109,10 @@
 //! [`HtmlAsset`]: `{path, kind}`, `kind` being `css` or `js`), which the
 //! renderer reads: each entry, in entry order, is linked from every page
 //! (a `css` as `<link rel="stylesheet">`, a `js` as `<script src defer>`),
-//! relative to the page, just before `</head>`. The files themselves are
+//! relative to the page. Scripts go just before `</head>`; stylesheets go
+//! where the theme's `<head>` has the comment `<!--lsd-plugin-css-->` (in
+//! the built-in themes, after the theme's and before the site's), or else
+//! before `</head>`. The files themselves are
 //! the writer's to write (through the host's `files` collection).
 //!
 //! A plugin building versioned docs (the `versions` builtin, or one
@@ -136,7 +144,7 @@ use lsdocs_plugin_sdk::shape::OutputPath;
 use lsdocs_plugin_sdk::{
     Context, Plugin, PluginError, PluginResult, Renderer, Shape, relative_path,
 };
-use minijinja::value::Serde;
+use minijinja::value::{Kwargs, Serde};
 use minijinja::{Environment, ErrorKind, State, Value, context};
 use serde::{Deserialize, Serialize};
 
@@ -448,9 +456,9 @@ impl Prepared {
     /// Prepares `theme` with the site's settings for it (`theme_settings`,
     /// checked against the theme's; they are in `file`, for messages).
     pub fn new(theme: &Theme, theme_settings: Option<&Json>, file: &str) -> Result<Self, String> {
-        let values = theme::settings(&theme.settings, theme_settings, file)?;
+        let mut values = theme::settings(&theme.settings, theme_settings, file)?;
         if theme.name == DEFAULT_THEME {
-            theme::check_default_theme(&values, file)?;
+            theme::check_default_theme(&mut values, file)?;
         }
         let assets = Arc::new(Assets::new(&theme.assets));
         let mut env = Environment::new();
@@ -493,6 +501,26 @@ impl Prepared {
                     .unwrap_or_default(),
             )
         });
+        // Whether a name is for `pack_icon`: an image in a directory named
+        // as a pack is not (no icon has a `.` in its name).
+        env.add_test("pack_icon", |name: &str| theme::is_pack_icon(name));
+        env.add_function(
+            "pack_icon",
+            |name: String, kwargs: Kwargs| -> Result<Value, minijinja::Error> {
+                let class: Option<String> = kwargs.get("class")?;
+                kwargs.assert_all_used()?;
+                let icon = lsdocs_icons::find(&name).ok_or_else(|| {
+                    minijinja::Error::new(
+                        ErrorKind::InvalidOperation,
+                        format!("no icon pack has an icon `{name}`"),
+                    )
+                })?;
+                Ok(Value::from_safe_string(inline_svg(
+                    icon.svg,
+                    class.as_deref(),
+                )))
+            },
+        );
         env.add_global("theme", Value::from(Serde(&values)));
         env.add_global("lsdocs", context! { version => env!("CARGO_PKG_VERSION") });
         if theme.search {
@@ -529,6 +557,43 @@ fn page_source(state: &State) -> String {
         .unwrap_or_default()
 }
 
+/// `svg`, a pack's icon, as an element of a page, with the class `class`:
+/// decoration (`aria-hidden`), without what only a file needs (the
+/// namespace, an id) and without its title, which would show on hover.
+fn inline_svg(svg: &str, class: Option<&str>) -> String {
+    let Some((root, inner)) = svg
+        .split_once("<svg")
+        .and_then(|(_, rest)| rest.split_once('>'))
+    else {
+        return svg.to_owned();
+    };
+    let mut out = String::from("<svg");
+    if let Some(class) = class {
+        out.push_str(&format!(" class=\"{}\"", escape(class)));
+    }
+    out.push_str(" aria-hidden=\"true\"");
+    // `name="value"` by name and value.
+    let mut parts = root.split('"');
+    while let (Some(name), Some(value)) = (parts.next(), parts.next()) {
+        let name = name.trim().trim_end_matches('=');
+        if !matches!(name, "xmlns" | "id" | "role" | "class" | "aria-hidden") {
+            out.push_str(&format!(" {name}=\"{value}\""));
+        }
+    }
+    out.push('>');
+    match inner
+        .split_once("<title>")
+        .and_then(|(before, rest)| Some((before, rest.split_once("</title>")?.1)))
+    {
+        Some((before, after)) => {
+            out.push_str(before);
+            out.push_str(after);
+        }
+        None => out.push_str(inner),
+    }
+    out
+}
+
 /// `url` as a link from the page whose source is `from`: a path from the
 /// site root (`images/logo.svg`) becomes relative to the page; a URL with
 /// a scheme (`https:`, `mailto:`), or one starting with `/`, `#` or `?`,
@@ -547,24 +612,31 @@ fn site_url(from: &str, url: &str) -> String {
     }
 }
 
+/// Where a theme's `<head>` has the stylesheets of [`HTML_ASSETS`].
+const PLUGIN_CSS: &str = "<!--lsd-plugin-css-->";
+
 /// `html`, a page rendered from the source `source`, with a link to each
-/// of `assets`, in order, just before its `</head>` (at its end if it has
-/// none): `<link rel="stylesheet">` for a stylesheet, `<script defer>`
-/// for a script, with URLs relative to the page.
+/// of `assets`, in order, with URLs relative to the page. Stylesheets
+/// (`<link rel="stylesheet">`) replace the comment `<!--lsd-plugin-css-->`
+/// in the head; scripts (`<script defer>`), and stylesheets if there is no
+/// such comment, go just before `</head>` (at the end if there is none).
 pub fn link_assets(mut html: String, source: &str, assets: &[HtmlAsset]) -> String {
-    if assets.is_empty() {
-        return html;
-    }
-    let mut tags = String::new();
+    let (mut css, mut js) = (String::new(), String::new());
     for asset in assets {
         let url = escape(&relative_path(source, &asset.path.0));
         match asset.kind {
-            AssetKind::Css => tags.push_str(&format!("<link rel=\"stylesheet\" href=\"{url}\">\n")),
-            AssetKind::Js => tags.push_str(&format!("<script src=\"{url}\" defer></script>\n")),
+            AssetKind::Css => css.push_str(&format!("<link rel=\"stylesheet\" href=\"{url}\">\n")),
+            AssetKind::Js => js.push_str(&format!("<script src=\"{url}\" defer></script>\n")),
         }
     }
-    let at = html.find("</head>").unwrap_or(html.len());
-    html.insert_str(at, &tags);
+    let end = html.find("</head>").unwrap_or(html.len());
+    let marker = html[..end].find(PLUGIN_CSS);
+    // The later place first, so that the earlier one stays where it is.
+    html.insert_str(end, &js);
+    match marker {
+        Some(at) => html.replace_range(at..at + PLUGIN_CSS.len(), css.trim_end()),
+        None => html.insert_str(end, &css),
+    }
     html
 }
 
@@ -2159,11 +2231,171 @@ mod tests {
             .await
             .unwrap();
         let page = String::from_utf8(rendered.output).unwrap();
-        let tags = "<script src=\"../ext/b.js\" defer></script>\n\
-                    <link rel=\"stylesheet\" href=\"../ext/a&amp;b.css\">\n\
-                    </head>";
-        assert!(page.contains(tags), "{page}");
+        let script = "<script src=\"../ext/b.js\" defer></script>\n</head>";
+        assert!(page.contains(script), "{page}");
+        let style = "<link rel=\"stylesheet\" href=\"../ext/a&amp;b.css\">";
+        assert!(page.contains(style), "{page}");
         assert_eq!(page.matches("ext/").count(), 2, "{page}");
+    }
+
+    #[test]
+    fn extra_css_is_last() {
+        let assets = [
+            HtmlAsset {
+                path: "ext/icons.css".into(),
+                kind: AssetKind::Css,
+            },
+            HtmlAsset {
+                path: "ext/b.js".into(),
+                kind: AssetKind::Js,
+            },
+        ];
+        let html = render_default(
+            serde_json::json!({"extra_css": ["mine.css"]}),
+            &doc("guide/a.md"),
+        )
+        .unwrap();
+        let bare = link_assets(html.clone(), "guide/a.md", &[]);
+        assert!(!bare.contains("lsd-plugin-css"), "{bare}");
+        let html = link_assets(html, "guide/a.md", &assets);
+        let at = |text: &str| html.find(text).unwrap();
+        assert!(at("_lsdocs/theme.") < at("href=\"../ext/icons.css\""));
+        assert!(at("href=\"../ext/icons.css\"") < at("href=\"../mine.css\""));
+        assert!(html.contains("<script src=\"../ext/b.js\" defer></script>\n</head>"));
+        assert!(!html.contains("lsd-plugin-css"), "{html}");
+
+        // What a site puts in the block `head` of `plain` is last there.
+        let mut theme = theme::load("plain", Path::new(""), None).unwrap();
+        theme.templates.insert(
+            "page.html".into(),
+            "{% extends 'theme/page.html' %}{% block head %}<link href=\"mine.css\">{% endblock %}"
+                .into(),
+        );
+        let prepared = Prepared::new(&theme, None, "settings.toml").unwrap();
+        let html = render_page(prepared.env(), &doc("a.md"), &site(), &Options::default()).unwrap();
+        let html = link_assets(html, "a.md", &assets);
+        let at = |text: &str| html.find(text).unwrap();
+        assert!(at("_lsdocs/plain.") < at("ext/icons.css"));
+        assert!(at("ext/icons.css") < at("mine.css"));
+    }
+
+    #[test]
+    fn stylesheets_go_to_the_end_of_the_head_without_a_marker() {
+        let css = [HtmlAsset {
+            path: "a.css".into(),
+            kind: AssetKind::Css,
+        }];
+        assert_eq!(
+            link_assets("<head><x></head>".into(), "a.md", &css),
+            "<head><x><link rel=\"stylesheet\" href=\"a.css\">\n</head>"
+        );
+        // Text of the page is neither a marker nor the head's end.
+        let mut titled = doc("a.md");
+        titled.metadata.insert(
+            "title".into(),
+            serde_json::json!("</head><!--lsd-plugin-css-->"),
+        );
+        let html = link_assets(page(&titled, &site()).unwrap(), "a.md", &css);
+        let at = |text: &str| html.find(text).unwrap();
+        assert!(
+            at("_lsdocs/theme.") < at("href=\"a.css\"") && at("href=\"a.css\"") < at("</head>")
+        );
+
+        let page = "<head></head><body><!--lsd-plugin-css--></body>";
+        assert_eq!(
+            link_assets(page.into(), "a.md", &css),
+            "<head><link rel=\"stylesheet\" href=\"a.css\">\n</head>\
+             <body><!--lsd-plugin-css--></body>"
+        );
+    }
+
+    #[test]
+    fn social_icons() {
+        let social = |entry: serde_json::Value| {
+            render_default(serde_json::json!({"social": [entry]}), &doc("a.md"))
+        };
+        let html =
+            social(serde_json::json!({"icon": "simple/mastodon", "link": "https://m.example/@a"}))
+                .unwrap();
+        assert!(
+            html.contains(
+                "<a href=\"https://m.example/@a\" title=\"Mastodon\" aria-label=\"Mastodon\">\
+                 <svg class=\"lsd-icon lsd-icon-brand\" aria-hidden=\"true\" viewBox=\"0 0 24 24\">\
+                 <path d=\"M23.268"
+            ),
+            "{html}"
+        );
+        let html = social(serde_json::json!({
+            "icon": "simple/mastodon", "link": "x", "title": "Follow \"us\"",
+        }))
+        .unwrap();
+        assert!(
+            html.contains("title=\"Follow &#34;us&#34;\"")
+                || html.contains("title=\"Follow &quot;us&quot;\""),
+            "{html}"
+        );
+        // An empty title is none.
+        let html = social(serde_json::json!({"icon": "simple/mastodon", "link": "x", "title": ""}))
+            .unwrap();
+        assert!(html.contains("aria-label=\"Mastodon\""), "{html}");
+        // The theme's own, a brand of the header, an image, a URL, and an
+        // image in a directory named as a pack.
+        let html = social(serde_json::json!({"icon": "mail", "link": "x"})).unwrap();
+        assert!(html.contains("title=\"mail\""), "{html}");
+        assert!(html.contains("<path d=\"M5 5h14"), "{html}");
+        let html = social(serde_json::json!({"icon": "github", "link": "x"})).unwrap();
+        assert!(html.contains("<path d=\"M12 .297"), "{html}");
+        for image in ["images/a.svg", "https://a.example/b.png", "simple/a.svg"] {
+            let html = social(serde_json::json!({"icon": image, "link": "x"})).unwrap();
+            assert!(
+                html.contains(&format!("<img class=\"lsd-icon\" src=\"{image}\"")),
+                "{html}"
+            );
+        }
+        for (entry, part) in [
+            (
+                serde_json::json!({"icon": "simple/nope", "link": "x"}),
+                "`simple/nope`",
+            ),
+            (
+                serde_json::json!({"icon": "mail", "link": "x", "title": 1}),
+                "title",
+            ),
+        ] {
+            let err = social(entry).unwrap_err();
+            assert!(err.contains("`social`") && err.contains(part), "{err}");
+        }
+    }
+
+    #[test]
+    fn pack_icon_in_templates() {
+        let render = |template: &str| {
+            let mut theme = theme::load("plain", Path::new(""), None).unwrap();
+            theme.templates.insert("page.html".into(), template.into());
+            let prepared = Prepared::new(&theme, None, "settings.toml").unwrap();
+            render_page(prepared.env(), &doc("a.md"), &site(), &Options::default())
+        };
+        // Without what only a file needs: a namespace, an id, a title that
+        // shows on hover.
+        let html = render("{{ pack_icon('material/library') }}").unwrap();
+        assert!(
+            html.starts_with("<svg aria-hidden=\"true\" viewBox=\"0 0 24 24\"><path "),
+            "{html}"
+        );
+        let html = render("{{ pack_icon('simple/github', class='a \"b') }}").unwrap();
+        assert!(
+            html.starts_with(
+                "<svg class=\"a &quot;b\" aria-hidden=\"true\" viewBox=\"0 0 24 24\"><path "
+            ),
+            "{html}"
+        );
+        // Font Awesome's credit stays.
+        let html = render("{{ pack_icon('fontawesome/brands/rust') }}").unwrap();
+        assert!(html.contains("Font Awesome Free"), "{html}");
+        for name in ["simple/nope", "nope", "images/a.svg"] {
+            let err = render(&format!("{{{{ pack_icon('{name}') }}}}")).unwrap_err();
+            assert!(err.to_string().contains(&format!("`{name}`")), "{err}");
+        }
     }
 
     #[test]

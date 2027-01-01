@@ -20,6 +20,12 @@ allow = [
     "Zlib",
 ]
 confidence-threshold = 0.9
+# The icon packs, whose licenses are for the icons: CC-BY-4.0's credit is
+# in each icon.
+exceptions = [
+    { crate = "fontawesome-free-pack", allow = ["CC-BY-4.0", "OFL-1.1"] },
+    { crate = "simple-icons-pack", allow = ["CC0-1.0"] },
+]
 
 [licenses.private]
 # Workspace crates are `publish = false`; their own license is set in Cargo.toml.

@@ -46,7 +46,8 @@
         lsdocs-sphinx-addons
     ],
     lsdocs-extras: [
-        lsdocs-extras-plugin
+        lsdocs-extras-plugin,
+        lsdocs-icons
     ],
     lsdocs-render-html: [
         lsdocs-render-html

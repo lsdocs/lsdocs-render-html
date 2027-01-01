@@ -31,7 +31,10 @@ language = "en"
 extra_css = []
 extra_js = []
 # Links in the footer: `{ icon = "mail", link = "mailto:..." }`. `icon` is
-# one of link, mail, rss, chat, code, else the path (or URL) of an image.
+# one of link, mail, rss, chat, code, or an icon of a pack such as
+# "simple/mastodon" (material, octicons, fontawesome, simple), else the path
+# (or URL) of an image. `title` is what shows on hover and what screen
+# readers say; without it, the icon's title.
 social = []
 # The footer's text (HTML).
 footer = ""
