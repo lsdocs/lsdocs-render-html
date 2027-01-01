@@ -397,6 +397,40 @@ mod tests {
         std::fs::write(path, text).unwrap();
     }
 
+    /// The icon each kind of admonition has in a theme's stylesheet, but for
+    /// those with the one of `note`, which every other kind has too.
+    fn kind_icons(theme: &str, stylesheet: &str) -> BTreeMap<String, String> {
+        let theme = load(theme, Path::new(""), None).unwrap();
+        let css = String::from_utf8(theme.assets[stylesheet].clone()).unwrap();
+        assert!(css.contains(" mask: var(--lsd-kind-icon)"), "{stylesheet}");
+        let mut icons = BTreeMap::new();
+        for rule in css.split('}') {
+            let Some((selector, style)) = rule.rsplit_once('{') else {
+                continue;
+            };
+            let Some((_, icon)) = style.split_once("--lsd-kind-icon: var(--") else {
+                continue;
+            };
+            let icon = icon.split(')').next().unwrap();
+            let icon = icon.trim_start_matches("lsd-").to_owned();
+            if icon == "icon-note" {
+                continue;
+            }
+            for kind in selector.split("data-kind=\"").skip(1) {
+                let kind = kind.split('"').next().unwrap();
+                icons.insert(kind.to_owned(), icon.clone());
+            }
+        }
+        icons
+    }
+
+    #[test]
+    fn the_built_in_themes_give_a_kind_the_same_icon() {
+        let icons = kind_icons("default", "content.css");
+        assert_eq!(icons["tip"], "icon-tip");
+        assert_eq!(icons, kind_icons("plain", "plain.css"));
+    }
+
     #[test]
     fn loads_built_in_and_directory_themes() {
         let root = temp("load");
