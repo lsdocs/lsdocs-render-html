@@ -22,6 +22,7 @@ lsdocs-parser-markdown = { git = "https://github.com/lsdocs/lsdocs-markdown", br
 
 # Third-party crates.
 blake3 = { version = "1.8.7", default-features = false, features = ["std", "pure"] }
+fontsource_downloader = "0.5.0"
 insta = "1.49.0"
 minijinja = { version = "3.1.0", features = ["json", "serde"] }
 serde = { version = "1.0.229", features = ["derive"] }

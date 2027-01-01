@@ -163,6 +163,7 @@ use serde::{Deserialize, Serialize};
 pub mod assets;
 mod body;
 mod code;
+pub mod fonts;
 pub mod search;
 pub mod theme;
 pub mod versions;
