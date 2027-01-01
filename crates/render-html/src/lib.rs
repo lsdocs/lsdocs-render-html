@@ -1986,6 +1986,7 @@ mod tests {
                 "scheme": "dark",
                 "language": "de",
                 "font_text": "Inter",
+                "font_code": "system",
                 "logo": "images/logo.svg",
                 "favicon": "images/icon.png",
                 "extra_css": ["css/extra.css"],

@@ -193,6 +193,40 @@ def theme-compile-styles [src: string, themes: string, out: string]: nothing -> 
     }
 }
 
+# The npm packages of the fonts that the theme ships: name and version.
+def theme-font-packages [src: string]: nothing -> table {
+    ls --short-names ($src | path join node_modules "@fontsource-variable")
+    | get name
+    | each {|id| {id: $id, version: (open ($src | path join node_modules "@fontsource-variable" $id package.json) | get version)} }
+}
+
+# Copies the fonts that the theme ships, upright and italic with the weight
+# axis, to `out`, each as `<id>@<version>/` like in lsdocs' cache of fonts.
+def theme-fonts [src: string, out: string]: nothing -> nothing {
+    rm --recursive --force $out
+    for font in (theme-font-packages $src) {
+        let pkg = $src | path join node_modules "@fontsource-variable" $font.id
+        let dir = $out | path join $"($font.id)@($font.version)"
+        mkdir ($dir | path join files)
+        let css = [index.css wght-italic.css]
+        | each {|sheet| open --raw ($pkg | path join $sheet) | decode utf-8 }
+        | str join "\n"
+        $css | save --raw ($dir | path join $"($font.id).css")
+        for file in ($css | parse --regex 'url\(\./(?<path>files/[^)]+)\)' | get path) {
+            cp ($pkg | path join $file) ($dir | path join $file)
+        }
+        cp ($pkg | path join LICENSE) ($dir | path join LICENSE)
+    }
+}
+
+# The theme's `theme.toml` with the versions of the fonts it ships.
+def theme-font-defaults [src: string]: nothing -> string {
+    theme-font-packages $src | reduce --fold (open --raw ($src | path join .. theme.toml)) {|font, text|
+        let family = $font.id | str replace --all "-" "[ -]"
+        $text | str replace --all --regex $"\(?i\)\(\"fontsource:($family)\)@[^\"]*" $"${1}@($font.version)"
+    }
+}
+
 # The themes' stylesheets in `dir` (laid out as `themes/`): each one's path
 # there and its contents' hash.
 def theme-stylesheets [dir: string]: nothing -> table {
@@ -211,8 +245,10 @@ def dir-digest [dir: string]: nothing -> table {
 
 # Regenerate the themes' stylesheets (assets/*.css) from their Sass
 # sources (styles/), and the default theme's scripts (its assets/js/, and
-# the vendored signals library in src/vendor/) from its TypeScript sources
-# (needs Node.js, or fnm). Review the diff.
+# the vendored signals library in src/vendor/) from its TypeScript
+# sources, and copy the fonts it ships (its assets/fonts/, with their
+# versions in its theme.toml) from their npm packages (needs Node.js, or
+# fnm). Review the diff.
 def "nur gen theme" [] {
     let themes = $env.PWD | path join $THEMES
     let src = $env.PWD | path join $THEME src
@@ -221,6 +257,8 @@ def "nur gen theme" [] {
         npm-install
         theme-vendor $src ($src | path join vendor)
         theme-compile $src ($env.PWD | path join .. assets js)
+        theme-fonts $src ($env.PWD | path join .. assets fonts)
+        theme-font-defaults $src | save --raw --force ($env.PWD | path join .. theme.toml)
         # Not in place: after an error the stylesheets are as they were.
         let styles = mktemp --directory | path join styles
         theme-compile-styles $src $themes $styles
@@ -233,8 +271,8 @@ def "nur gen theme" [] {
 }
 
 # Type-check and compile the default theme's TypeScript and the themes'
-# Sass, fail if the checked-in scripts or stylesheets (or the vendored
-# library) are stale, and run the theme's tests (needs Node.js, or fnm).
+# Sass, fail if the checked-in scripts, stylesheets or fonts (or the
+# vendored library) are stale, and run the theme's tests (needs Node.js, or fnm).
 def "nur test theme" [] {
     let root = $env.PWD
     let src = $root | path join $THEME src
@@ -250,6 +288,13 @@ def "nur test theme" [] {
         theme-compile $src ($check | path join js)
         if (dir-digest ($check | path join js)) != (dir-digest $assets) {
             error make --unspanned {msg: $"($THEME)/assets/js is stale: run `nur gen theme`"}
+        }
+        theme-fonts $src ($check | path join fonts)
+        if (dir-digest ($check | path join fonts)) != (dir-digest ($root | path join $THEME assets fonts)) {
+            error make --unspanned {msg: $"($THEME)/assets/fonts is stale: run `nur gen theme`"}
+        }
+        if (theme-font-defaults $src) != (open --raw ($root | path join $THEME theme.toml)) {
+            error make --unspanned {msg: $"($THEME)/theme.toml has other versions of its fonts: run `nur gen theme`"}
         }
         let themes = $root | path join $THEMES
         let styles = $check | path join styles

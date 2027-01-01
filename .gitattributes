@@ -9,4 +9,5 @@
 *.jpg binary
 *.bmp binary
 *.webp binary
+*.woff2 binary
 crates/rst/tests/cases/files/latin1.txt binary

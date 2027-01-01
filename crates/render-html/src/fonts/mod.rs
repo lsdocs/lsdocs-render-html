@@ -310,6 +310,25 @@ mod tests {
         }
     }
 
+    /// Without settings, a site has the fonts that the theme ships, and
+    /// nothing is asked of a network.
+    #[test]
+    fn default_build_needs_no_network() {
+        let prepared = prepared(Path::new("x"), json!({})).unwrap();
+        let files = font_files(&prepared);
+        let count = |end: &str| files.iter().filter(|path| path.ends_with(end)).count();
+        assert_eq!((count(".woff2"), count(".txt"), count(".css")), (34, 2, 2));
+        assert_eq!(files.len(), 38);
+        let html = page(&prepared);
+        for part in [
+            "text: &quot;Roboto Variable&quot;, var(",
+            "code: &quot;Roboto Mono Variable&quot;, var(",
+            "<link rel=\"preload\" href=\"../_lsdocs/fonts/roboto@6.0.1/roboto-latin-wght-normal.",
+        ] {
+            assert!(html.contains(part), "no {part} in {html}");
+        }
+    }
+
     #[test]
     fn names_are_escaped() {
         let prepared = prepared(Path::new("x"), json!({"font_text": "a\"b<c\\d\n"})).unwrap();

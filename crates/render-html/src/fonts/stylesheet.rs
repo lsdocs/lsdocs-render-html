@@ -139,8 +139,10 @@ impl Stylesheet {
                 ));
             }
         };
+        // Of the rules that have a letter, browsers take the last.
         let preload = faces
             .iter()
+            .rev()
             .find(|face| !face.italic && face.regular && face.latin)
             .and_then(|face| face.woff2.clone());
         Ok(Self {
@@ -428,6 +430,12 @@ mod tests {
                 Some("regular.woff2"),
             ),
             (face("unicode-range: U+4?", "a.woff2"), Some("a.woff2")),
+            (
+                face("unicode-range: U+20-7E", "math.woff2")
+                    + &face("unicode-range: U+0-FF", "latin.woff2")
+                    + &face("unicode-range: U+2000", "extra.woff2"),
+                Some("latin.woff2"),
+            ),
             (face("unicode-range: U+5?, U+61", "a.woff2"), None),
             (face("font-style: oblique 5deg", "a.woff2"), None),
             (face("font-style: normal", "a.woff"), None),

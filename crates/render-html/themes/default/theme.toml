@@ -18,10 +18,18 @@ scheme = "auto"
 # CSS color.
 primary = "indigo"
 accent = "indigo"
-# Font family names for text and code; empty: the system's fonts. Nothing
-# is downloaded: load a web font with `extra_css`.
-font_text = "system"
-font_code = "system"
+# The fonts of text and code, each one of
+# - "fontsource:<family>@<version>": a font of fontsource.org, in that
+#   version of its package. The two below come with the theme; others are
+#   downloaded once. `lsdocs fonts update` writes the newest versions.
+# - "<path>.css": a stylesheet of the project with `@font-face` rules,
+#   relative to `lsdocs.toml`.
+# - "system": the fonts of the reader's system.
+# - any other text: the name of a font that the reader has, or that
+#   `extra_css` loads.
+# (`nur gen theme` writes the versions here.)
+font_text = "fontsource:Roboto@6.0.1"
+font_code = "fontsource:Roboto Mono@6.0.1"
 # Paths from the site root (or URLs) of the header's logo and the favicon.
 logo = ""
 favicon = ""
