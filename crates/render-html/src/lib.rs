@@ -2034,7 +2034,7 @@ mod tests {
             "{html}"
         );
         assert!(
-            html.contains("--lsd-font-text: &quot;Inter&quot;, var(--lsd-font-system);\">"),
+            html.contains("--lsd-font-text: \"Inter\", var(--lsd-font-system);"),
             "{html}"
         );
         assert!(html.contains("src=\"../images/logo.svg\""), "{html}");
@@ -2073,6 +2073,38 @@ mod tests {
         assert!(!html.contains("lsd-edit"), "{html}");
         assert!(!html.contains("<img"), "{html}");
         assert!(!html.contains("rel=\"icon\""), "{html}");
+    }
+
+    /// A stylesheet of the site or of a plugin can set what the settings
+    /// set: that is in a layer, and not on an element.
+    #[test]
+    fn a_stylesheet_wins_over_the_settings() {
+        let html = render_default(
+            serde_json::json!({
+                "primary": "rgb(0 0 0 / 50%)",
+                "accent": "red</style>",
+                "extra_css": ["css/extra.css"],
+            }),
+            &doc("a.md"),
+        )
+        .unwrap();
+        let (_, tag) = html.split_once("<html").unwrap();
+        let (tag, _) = tag.split_once('>').unwrap();
+        assert!(!tag.contains("style"), "{tag}");
+        let (before, style) = html.split_once("<style>").unwrap();
+        let (style, after) = style.split_once("</style>").unwrap();
+        assert!(style.starts_with("@layer lsd-base { :root {"), "{style}");
+        assert!(style.ends_with("} }"), "{style}");
+        // As written: nothing in `<style>` is read as HTML.
+        assert!(
+            style.contains("--lsd-primary: rgb(0 0 0 / 50%);"),
+            "{style}"
+        );
+        assert!(style.contains("--lsd-accent: red/style>;"), "{style}");
+        // The first layer of a page comes first of all, so the theme's
+        // stylesheet, which has their order, goes before.
+        assert!(before.contains("content."), "{before}");
+        assert!(after.contains("css/extra.css"), "{after}");
     }
 
     #[test]

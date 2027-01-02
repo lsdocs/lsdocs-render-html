@@ -3,7 +3,7 @@ source: crates/render-html/tests/site.rs
 expression: html
 ---
 <!doctype html>
-<html lang="en" data-lsd-scheme="auto" style="--lsd-primary: #4051b5; --lsd-primary-fg: #fff; --lsd-accent: #526cfe; --lsd-font-text: &quot;Roboto Variable&quot;, var(--lsd-font-system); --lsd-font-code: &quot;Roboto Mono Variable&quot;, var(--lsd-font-mono);">
+<html lang="en" data-lsd-scheme="auto">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -12,6 +12,7 @@ expression: html
 <title>API | Test site</title>
 <link rel="stylesheet" href="_lsdocs/content.795393d7.css">
 <link rel="stylesheet" href="_lsdocs/theme.84461924.css">
+<style>@layer lsd-base { :root { --lsd-primary: #4051b5; --lsd-primary-fg: #fff; --lsd-accent: #526cfe; --lsd-font-text: "Roboto Variable", var(--lsd-font-system); --lsd-font-code: "Roboto Mono Variable", var(--lsd-font-mono); } }</style>
 <link rel="preload" href="_lsdocs/fonts/roboto@6.0.1/roboto-latin-wght-normal.32bc7dc7.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="_lsdocs/fonts/roboto@6.0.1/roboto.b853bcc1.css">
 <link rel="stylesheet" href="_lsdocs/fonts/roboto-mono@6.0.1/roboto-mono.886e7c0b.css">
