@@ -170,7 +170,7 @@ fn formula(opts: &Page<'_>, n: &Math, out: &mut String) {
                     "<code class=\"lsd-math-source\">{}</code>",
                     escape(n.value.trim())
                 ));
-                opts.formulas.borrow_mut().push((n.span.clone(), error));
+                opts.formulas.borrow_mut().push((n.span, error));
             }
         },
     }
@@ -2013,7 +2013,6 @@ mod tests {
                 value: (*value).into(),
                 display: *display,
                 span: Some(Span::new(at, at + 1)),
-                ..Math::default()
             }));
         }
         let options = Options::from_value(&settings);
@@ -2050,10 +2049,10 @@ mod tests {
             "{}",
             body.html
         );
-        let [(Some(span), error)] = body.formulas.as_slice() else {
-            panic!("{:?}", body.formulas);
-        };
-        assert_eq!((span.start, error.as_str()), (1, "unknown command `\\ce`"));
+        assert_eq!(
+            body.formulas,
+            [(Some(Span::new(1, 2)), "unknown command `\\ce`".to_owned())]
+        );
     }
 
     #[test]

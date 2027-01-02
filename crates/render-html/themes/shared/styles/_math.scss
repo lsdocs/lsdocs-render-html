@@ -1,7 +1,9 @@
 // Formulas. One on lines of its own scrolls if it is too wide, and has its
 // number at the right.
 .lsd-math-display {
-  display: flex; align-items: center; margin: 1em 0;
+  display: flex; align-items: center; margin: 0.5em 0;
+  // Within it, as what is scrolled is cut off: signs reach out of their boxes.
+  padding: 0.5em 0;
   // A browser that scrolls one way would do so the other way too.
   overflow: auto hidden;
 }

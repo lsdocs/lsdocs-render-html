@@ -2652,14 +2652,13 @@ mod tests {
         let formula = Node::Math(lsdocs_plugin_sdk::doctree::Math {
             value: "\\qty{1}".into(),
             span: Some(lsdocs_plugin_sdk::doctree::Span::new(3, 9)),
-            ..Default::default()
+            display: false,
         });
         let result = render_nodes(Path::new(""), serde_json::json!({}), vec![formula])
             .await
             .unwrap();
-        let [warning] = result.diagnostics.as_slice() else {
-            panic!("{:?}", result.diagnostics);
-        };
+        assert_eq!(result.diagnostics.len(), 1, "{:?}", result.diagnostics);
+        let warning = &result.diagnostics[0];
         assert_eq!(
             warning.message,
             "formula not typeset: unknown command `\\qty`"
