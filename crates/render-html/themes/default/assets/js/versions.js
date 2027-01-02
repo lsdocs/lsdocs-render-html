@@ -2,9 +2,10 @@
 // from lsdocs' own list (`data-list`: mike's `versions.json`, written by
 // the `versions` plugin, fetched so that older versions show newer ones;
 // `data-fallback`: the list as it was when the page was built), else from
-// ReadTheDocs Addons' data. It shows only with two versions or more;
-// switching goes to the same page in the chosen version, or to that
-// version's home page when it has no such page.
+// ReadTheDocs Addons' data. It shows only with two versions or more, the
+// page's own included, which the list may lack (removed from it, or never
+// in it); switching goes to the same page in the chosen version, or to
+// that version's home page when it has no such page.
 import { label } from "./labels.js";
 function isObject(value) {
     return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -124,16 +125,27 @@ export function define() {
                 return [];
             }
         }
-        /** Shows `items` as a select, with `current` selected; picking one
-         * goes to `urls(item).target`, else `.home`. */
+        /** Shows `items` as a select, with `current` selected, also when it
+         * is not one of them; picking one goes to `urls(item).target`, else
+         * `.home`. */
         #show(items, current, urls) {
-            if (items.length < 2)
+            const unlisted = current !== "" && !items.some((item) => item.id === current);
+            if (items.length + (unlisted ? 1 : 0) < 2)
                 return;
             const select = document.createElement("select");
             select.className = "lsd-versions-select";
             const name = label("version");
             select.setAttribute("aria-label", name);
             select.title = name;
+            if (unlisted) {
+                // Else the first item would look chosen, and could not be picked.
+                const option = document.createElement("option");
+                option.value = current;
+                option.textContent = current;
+                option.disabled = true;
+                option.selected = true;
+                select.append(option);
+            }
             for (const item of items) {
                 const option = document.createElement("option");
                 option.value = item.id;
