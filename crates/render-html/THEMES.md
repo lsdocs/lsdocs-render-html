@@ -28,8 +28,8 @@ The `default` theme's `content.scss` and `theme.scss` list their parts, in
 `styles/content/` and `styles/theme/`, each about one topic. Its breakpoints
 are in `_breakpoints.scss`, and text for screen readers is in
 `_hidden.scss`. `themes/shared/styles/` has what both themes
-need: the admonitions' icons with the kinds that have each, and the mask
-that draws an icon.
+need: the admonitions' icons with the kinds that have each, the mask that
+draws an icon, and formulas.
 
 A part is loaded by its path in the theme's `styles/`, or in `themes/`:
 

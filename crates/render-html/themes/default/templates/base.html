@@ -78,7 +78,8 @@
     breaks. #}
 <style>@layer lsd-base { :root { --lsd-primary-fg: {{ primary[1] }};
 {%- if theme.font_text %} --lsd-font-text: "{{ theme.font_text }}", var(--lsd-font-system);{% endif %}
-{%- if theme.font_code %} --lsd-font-code: "{{ theme.font_code }}", var(--lsd-font-mono);{% endif %} --lsd-primary: {{ primary[0] | replace("<", "") | safe }}; --lsd-accent: {{ accent | replace("<", "") | safe }}; } }</style>
+{%- if theme.font_code %} --lsd-font-code: "{{ theme.font_code }}", var(--lsd-font-mono);{% endif %}
+{%- if theme.font_math %} --lsd-font-math: "{{ theme.font_math }}", math;{% endif %} --lsd-primary: {{ primary[0] | replace("<", "") | safe }}; --lsd-accent: {{ accent | replace("<", "") | safe }}; } }</style>
 {%- if theme.favicon %}
 <link rel="icon" href="{{ theme.favicon | url }}">
 {%- endif %}

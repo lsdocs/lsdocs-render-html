@@ -1,0 +1,11 @@
+// Formulas. One on lines of its own scrolls if it is too wide, and has its
+// number at the right.
+.lsd-math-display {
+  display: flex; align-items: center; margin: 1em 0;
+  // A browser that scrolls one way would do so the other way too.
+  overflow: auto hidden;
+}
+.lsd-math-display > math { flex: 1 0 auto; }
+.lsd-math-display > .lsd-math-source { margin: auto; }
+.lsd-math-number { flex: none; padding-left: 1em; }
+.lsd-math-source { white-space: pre-wrap; }

@@ -394,26 +394,30 @@ mod tests {
         for (text, lines, code) in [
             (
                 "theme_settings.font_text = \"fontsource:Inter@6.0.3\"",
-                "font_text  Inter 6.0.3        6.10.0 is out\n\
-                 font_code  Roboto Mono 6.0.1  shipped with the theme\n",
+                "font_text  Inter 6.0.3          6.10.0 is out\n\
+                 font_code  Roboto Mono 6.0.1    shipped with the theme\n\
+                 font_math  STIX Two Math 6.0.0  shipped with the theme\n",
                 0,
             ),
             (
-                "[theme_settings]\nfont_text = \"fontsource:Inter@6.10.0\"\nfont_code = \"a/b.css\"",
+                "[theme_settings]\nfont_text = \"fontsource:Inter@6.10.0\"\nfont_code = \"a/b.css\"\nfont_math = \"system\"",
                 "font_text  Inter 6.10.0  up to date\n\
-                 font_code  a/b.css       of the project\n",
+                 font_code  a/b.css       of the project\n\
+                 font_math  system        the reader's system fonts\n",
                 0,
             ),
             (
-                "[theme_settings]\nfont_text = \"system\"\nfont_code = \"Consolas\"",
+                "[theme_settings]\nfont_text = \"system\"\nfont_code = \"Consolas\"\nfont_math = \"system\"",
                 "font_text  system    the reader's system fonts\n\
-                 font_code  Consolas  not part of the site\n",
+                 font_code  Consolas  not part of the site\n\
+                 font_math  system    the reader's system fonts\n",
                 0,
             ),
             (
-                "[theme_settings]\nfont_text = \"fontsource:Inter\"\nfont_code = \"fontsource:No@1.0\"",
+                "[theme_settings]\nfont_text = \"fontsource:Inter\"\nfont_code = \"fontsource:No@1.0\"\nfont_math = \"system\"",
                 "font_text  Inter   needs a version: 6.10.0 is the newest\n\
-                 font_code  No 1.0  newest version unknown: no family 'No'\n",
+                 font_code  No 1.0  newest version unknown: no family 'No'\n\
+                 font_math  system  the reader's system fonts\n",
                 1,
             ),
         ] {
@@ -422,7 +426,7 @@ mod tests {
         // No settings file, and a theme without fonts.
         let none = Path::new("none.toml");
         let (lines, _) = run(&[], &theme(), none, &Newest).unwrap();
-        assert_eq!(lines.matches("shipped with the theme").count(), 2);
+        assert_eq!(lines.matches("shipped with the theme").count(), 3);
         let plain = crate::theme::load("plain", Path::new(""), None).unwrap();
         let (lines, code) = run(&[], &plain, none, &Newest).unwrap();
         assert!(lines.contains("`plain` has no") && code == 0, "{lines}");

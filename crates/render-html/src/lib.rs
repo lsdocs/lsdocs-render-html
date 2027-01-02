@@ -115,8 +115,8 @@
 //! `sitemap: false` are left out.
 //!
 //! A theme's `theme.toml` may name settings that are fonts (`fonts =
-//! ["font_text", "font_code"]`, that of the text first). Such a setting is
-//! a font of Fontsource (`fontsource:Inter@6.0.3`), a stylesheet of the
+//! ["font_text", "font_code", "font_math"]`, that of the text first). Such a
+//! setting is a font of Fontsource (`fontsource:Inter@6.0.3`), a stylesheet of the
 //! project with `@font-face` rules (`fonts/mono.css`), `system`, or the
 //! name of any other font. Templates see the name to put between quotes
 //! in `font-family`, escaped for that, or an empty text for `system`. The

@@ -44,6 +44,7 @@
       "Liberation Mono", monospace;
     --lsd-font-text: var(--lsd-font-system);
     --lsd-font-code: var(--lsd-font-mono);
+    --lsd-font-math: math;
     --lsd-radius: 0.25rem;
     --lsd-space: 1rem;
     --lsd-api-indent: 1.5rem;
@@ -1086,10 +1087,31 @@
     padding-left: 1.2em;
   }
   .lsd-math-display {
-    display: block;
-    overflow-x: auto;
+    display: flex;
+    align-items: center;
     margin: 1em 0;
-    text-align: center;
+    overflow: auto hidden;
+  }
+
+  .lsd-math-display > math {
+    flex: 1 0 auto;
+  }
+
+  .lsd-math-display > .lsd-math-source {
+    margin: auto;
+  }
+
+  .lsd-math-number {
+    flex: none;
+    padding-left: 1em;
+  }
+
+  .lsd-math-source {
+    white-space: pre-wrap;
+  }
+
+  .lsd-math math {
+    font-family: var(--lsd-font-math);
   }
   .lsd-centered {
     text-align: center;

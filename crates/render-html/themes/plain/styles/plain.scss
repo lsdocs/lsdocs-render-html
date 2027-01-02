@@ -2,6 +2,7 @@
 
 @use "shared/styles/icons";
 @use "shared/styles/mask";
+@use "sass:meta";
 
 :root {
   --fg: #1f2328; --muted: #59636e; --bg: #ffffff; --soft: #f6f8fa;
@@ -54,6 +55,7 @@ pre { background: var(--soft); padding: 1rem; overflow-x: auto; border-radius: 6
 .lsd-tab::before { content: attr(data-label); display: block; font-weight: 600; color: var(--muted); }
 lsd-tabs:defined .lsd-tab::before { display: none; }
 pre code { background: none; padding: 0; }
+@include meta.load-css("shared/styles/math");
 .lsd-button-row[data-align="center"] { text-align: center; }
 .lsd-button-row[data-align="right"] { text-align: right; }
 .lsd-button { display: inline-block; padding: 0.4rem 1rem; font-weight: 600;

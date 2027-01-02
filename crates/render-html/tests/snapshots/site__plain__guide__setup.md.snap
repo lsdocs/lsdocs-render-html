@@ -8,7 +8,7 @@ expression: html
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Setup | Test site</title>
-<link rel="stylesheet" href="../_lsdocs/plain.f078468d.css">
+<link rel="stylesheet" href="../_lsdocs/plain.658f94f2.css">
 
 </head>
 <body class="has-nav">
@@ -37,6 +37,14 @@ expression: html
 <dt>Term</dt>
 <dd>Its definition.</dd>
 </dl>
+</section>
+<section id="formulas">
+<h2>Formulas <a class="lsd-anchor" href="#formulas" aria-label="Link to this section">#</a></h2>
+<p>The mean is <span class="lsd-math lsd-math-inline"><math><semantics><mrow><mover accent="true"><mi>x</mi><mo stretchy="false" lspace="0" rspace="0">¯</mo></mover><mo>=</mo><mfrac><mn>1</mn><mi>n</mi></mfrac><mspace width="0.1667em"/><msub><mo largeop="true" lspace="0" rspace="0">∑</mo><mi>i</mi></msub><mspace width="0.1667em"/><msub><mi>x</mi><mi>i</mi></msub></mrow><annotation encoding="application/x-tex">\bar{x} = \frac{1}{n} \sum_i x_i</annotation></semantics></math></span>.</p>
+<p><span class="lsd-math lsd-math-display"><math display="block"><semantics><mrow><mi>f</mi><mo stretchy="false">(</mo><mi>x</mi><mo stretchy="false" lspace="0" rspace="0.2778em">)</mo><mo lspace="0" rspace="0.2778em">=</mo><mrow><mo form="prefix" fence="true" stretchy="true" symmetric="true">{</mo><mtable style="line-height:1"><mtr><mtd style="text-align:left;padding:0 0.5em 0.2em 0"><mspace width="0" height="0.7em" depth="0.3em"/><mi>x</mi></mtd><mtd style="text-align:left;padding:0 0 0.2em 0.5em"><mtext>if </mtext><mi>x</mi><mo>&gt;</mo><mn>0</mn></mtd></mtr><mtr><mtd style="text-align:left;padding:0.2em 0.5em 0 0"><mspace width="0" height="0.7em" depth="0.3em"/><mn>0</mn></mtd><mtd style="text-align:left;padding:0.2em 0 0 0.5em"><mtext>otherwise</mtext></mtd></mtr></mtable></mrow></mrow><annotation encoding="application/x-tex">f(x) = \begin{cases}
+  x &amp; \text{if } x &gt; 0 \\
+  0 &amp; \text{otherwise}
+\end{cases} \tag{1}</annotation></semantics></math><span class="lsd-math-number">(1)</span></span></p>
 </section>
 </section>
 
