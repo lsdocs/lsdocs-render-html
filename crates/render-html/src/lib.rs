@@ -160,6 +160,7 @@ use std::sync::{Arc, OnceLock};
 
 use lsdocs_plugin_sdk::config::{Kind, recommended, settings_toml_keys};
 use lsdocs_plugin_sdk::doctree::Document;
+use lsdocs_plugin_sdk::fonts::{Fontsource, Offline, Online};
 use lsdocs_plugin_sdk::hooks::{
     Collection, EntryOf, FILES, Hook, PAGES, ProjectOutput, RenderResultExt, RunProject,
 };
@@ -190,7 +191,6 @@ pub use versions::{ListedVersion, VERSIONS, VersionsInfo};
 pub use assets::{Assets, OutputFile};
 pub use body::body;
 use fonts::Fonts;
-use fonts::source::Fontsource;
 pub use theme::Theme;
 
 /// The theme used unless the settings name another.
@@ -292,7 +292,7 @@ pub fn plugin() -> Plugin {
                 .formats(&["html"]),
             Files { html },
         )
-        .command(
+        .command_for_each(
             "fonts",
             "List the site's fonts, or update their versions",
             fonts_command,
@@ -300,14 +300,14 @@ pub fn plugin() -> Plugin {
         .cache_key(cache_key)
 }
 
-/// The command `fonts` (see [`fonts::command`]).
+/// The command `fonts` (see [`fonts::command()`]).
 fn fonts_command(args: Vec<String>, _cwd: PathBuf, ctx: &Context) -> i32 {
     let root = ctx.project().root.as_deref().unwrap_or_default();
-    let net = fonts::source::Online::new(Path::new(root));
+    let net = Online::new(Path::new(root));
     let file = settings_file(ctx.config());
     let result = load_theme(ctx.settings(), ctx.project())
         .map_err(|e| format!("{file}: {e}"))
-        .and_then(|theme| fonts::command::run(&args, &theme, Path::new(&file), &net));
+        .and_then(|theme| fonts::command(&args, &theme, Path::new(&file), &net));
     match result {
         Ok((text, code)) => {
             print!("{text}");
@@ -371,7 +371,7 @@ impl Html {
                     ctx.settings().get("theme_settings"),
                     &file,
                     root,
-                    &fonts::source::Online::new(root),
+                    &Online::new(root),
                 )
             })
             .as_ref()
@@ -638,7 +638,7 @@ impl Prepared {
     /// [`Prepared::with_fonts`] without a project and without a network: its
     /// fonts are the theme's, or without files.
     pub fn new(theme: &Theme, theme_settings: Option<&Json>, file: &str) -> Result<Self, String> {
-        let net = fonts::source::Offline;
+        let net = Offline;
         Self::with_fonts(theme, theme_settings, file, Path::new(""), &net)
     }
 

@@ -311,7 +311,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -340,9 +340,9 @@ checksum = "4788272fef8f150b09a9b1ab0ea347e332abec4fa5dfbce4f937fbf20fb25b69"
 
 [[package]]
 name = "fontsource_downloader"
-version = "0.5.0"
+version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0e6d05b183e4a2185a0002c59ca7ad4badd1a633e6154fc7e976164911bb5b57"
+checksum = "818f041e2610c7c8c8c53f40fdc297b54959516319787d88919055cbb0dffb0d"
 dependencies = [
  "directories",
  "log",
@@ -870,11 +870,14 @@ dependencies = [
 [[package]]
 name = "lsdocs-plugin-sdk"
 version = "0.1.0"
-source = "git+https://github.com/lsdocs/lsdocs-plugin-sdk?branch=main#48911cd71014a24854fb8c3bce55d86dbb2d7ee0"
+source = "git+https://github.com/lsdocs/lsdocs-plugin-sdk?branch=main#763a506e0d62bfb1aca4199c52c4e5a686d72fba"
 dependencies = [
+ "fontsource_downloader",
  "lsdocs-plugin-sdk-derive",
  "lsdocs-protocol",
  "lsdocs-rpc",
+ "reqwest",
+ "rustls",
  "serde",
  "serde_json",
  "tokio",
@@ -884,7 +887,7 @@ dependencies = [
 [[package]]
 name = "lsdocs-plugin-sdk-derive"
 version = "0.1.0"
-source = "git+https://github.com/lsdocs/lsdocs-plugin-sdk?branch=main#48911cd71014a24854fb8c3bce55d86dbb2d7ee0"
+source = "git+https://github.com/lsdocs/lsdocs-plugin-sdk?branch=main#763a506e0d62bfb1aca4199c52c4e5a686d72fba"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -894,7 +897,7 @@ dependencies = [
 [[package]]
 name = "lsdocs-protocol"
 version = "0.1.0"
-source = "git+https://github.com/lsdocs/lsdocs-protocol?branch=main#f1bbf309ece58b757cf02c298526b573202573f2"
+source = "git+https://github.com/lsdocs/lsdocs-protocol?branch=main#f901acf5434cf84480999f25c12bac687713d215"
 dependencies = [
  "lsdocs-doctree",
  "rmp-serde",
@@ -908,15 +911,12 @@ name = "lsdocs-render-html"
 version = "0.1.0"
 dependencies = [
  "blake3",
- "fontsource_downloader",
  "insta",
  "lsdocs-extras-plugin",
  "lsdocs-icons",
  "lsdocs-parser-markdown",
  "lsdocs-plugin-sdk",
  "minijinja",
- "reqwest",
- "rustls",
  "serde",
  "serde_json",
  "tokio",
@@ -926,7 +926,7 @@ dependencies = [
 [[package]]
 name = "lsdocs-rpc"
 version = "0.1.0"
-source = "git+https://github.com/lsdocs/lsdocs-plugin-sdk?branch=main#48911cd71014a24854fb8c3bce55d86dbb2d7ee0"
+source = "git+https://github.com/lsdocs/lsdocs-plugin-sdk?branch=main#763a506e0d62bfb1aca4199c52c4e5a686d72fba"
 dependencies = [
  "bytes",
  "futures-util",
@@ -1267,7 +1267,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.101.0",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -1619,7 +1619,7 @@ dependencies = [
  "getrandom 0.4.4",
  "once_cell",
  "rustix",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]

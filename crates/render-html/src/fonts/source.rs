@@ -1,45 +1,17 @@
 //! Finds a font: in the theme, in the cache, at Fontsource or in the
 //! project.
 
-use std::path::{Path, PathBuf};
-use std::sync::Once;
+use std::path::Path;
 
-use fontsource_downloader::{FontSourceClient, error::FontSourceError};
+use lsdocs_plugin_sdk::fonts::{
+    Finder, Fontsource, Kind, Reference, Stylesheet, decoded, license, read,
+};
 
-use super::reference::{PREFIX, Reference};
-use super::stylesheet::Stylesheet;
 use crate::Theme;
 use crate::assets::{OutputFile, hashed_path};
 
 /// Where the docs say how to keep a font in the project.
 const GUIDE: &str = "https://lsdocs.github.io/guide/themes.html#fonts";
-
-/// Why Fontsource gave nothing.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Failure {
-    /// It has no such font, or no such version.
-    Missing(String),
-    /// It was not reached, or its answer was of no use.
-    Failed(String),
-}
-
-impl Failure {
-    /// What went wrong.
-    pub fn message(&self) -> &str {
-        match self {
-            Self::Missing(message) | Self::Failed(message) => message,
-        }
-    }
-}
-
-/// Where fonts that are neither in the theme nor in the cache come from.
-pub trait Fontsource: Send + Sync {
-    /// The directory of a whole font, with `<id>.css`, its files and its
-    /// `LICENSE`.
-    fn whole_font(&self, family: &str, version: &str) -> Result<PathBuf, Failure>;
-    /// The newest version of a font.
-    fn newest(&self, family: &str) -> Result<String, Failure>;
-}
 
 /// A font ready for the site.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -53,11 +25,6 @@ pub struct Font {
     pub preload: Option<String>,
     /// What the author should know.
     pub warnings: Vec<String>,
-}
-
-/// Where the fonts from Fontsource are kept, below the project's directory.
-pub fn cache_dir(root: &Path) -> PathBuf {
-    root.join(".lsdocs-cache/fonts")
 }
 
 /// Whether the theme ships this font.
@@ -84,27 +51,13 @@ pub fn find(
         Reference::Stylesheet(path) => of_project(path, root),
         Reference::Fontsource {
             family,
-            version: None,
-            ..
-        } => Err(match net.newest(family) {
-            Ok(newest) => format!(
-                "`{PREFIX}{family}` needs a version: write `{PREFIX}{family}@{newest}`, \
-                 or run `lsdocs fonts update`"
-            ),
-            Err(error) => format!(
-                "`{PREFIX}{family}` needs a version: write `{PREFIX}{family}@<version>`. \
-                 The newest one is unknown: {}",
-                error.message()
-            ),
-        }),
-        Reference::Fontsource {
-            family,
             id,
-            version: Some(version),
+            version,
         } => {
-            let name = format!("{id}@{version}");
             let sheet = format!("{id}.css");
-            if is_shipped(theme, id, version) {
+            let shipped = version.as_deref();
+            if let Some(version) = shipped.filter(|version| is_shipped(theme, id, version)) {
+                let name = format!("{id}@{version}");
                 let read = |file: &str| {
                     let path = normal(&format!("fonts/{name}/{file}"));
                     let bytes = theme.assets.get(&path);
@@ -114,26 +67,14 @@ pub fn find(
                 };
                 return load(&name, &sheet, Some("LICENSE"), &read);
             }
-            // Neither leaves the cache.
-            let plain = |text: &str| {
-                let plain = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '-');
-                text.starts_with(|c: char| c.is_ascii_alphanumeric())
-                    && !text.ends_with('.')
-                    && text.chars().all(plain)
+            let finder = Finder {
+                root,
+                net,
+                kind: Kind::Variable,
+                guide: GUIDE,
             };
-            let cached = cache_dir(root).join(&name);
-            let dir = if plain(id) && plain(version) && cached.join(&sheet).is_file() {
-                cached
-            } else {
-                net.whole_font(family, version)
-                    .map_err(|error| match error {
-                        Failure::Missing(message) => message,
-                        Failure::Failed(message) => format!(
-                            "cannot download {family} {version} from Fontsource ({message}). \
-                             To build without a network, keep the font in the project: {GUIDE}"
-                        ),
-                    })?
-            };
+            let dir = finder.directory(family, id, version.as_deref())?;
+            let name = format!("{id}@{}", version.as_deref().unwrap_or_default());
             load(&name, &sheet, Some("LICENSE"), &|file| {
                 read(&dir.join(file))
             })
@@ -149,19 +90,13 @@ fn of_project(path: &str, root: &Path) -> Result<Font, String> {
         part.map(|part| part.to_string_lossy().into_owned())
             .unwrap_or_default()
     };
-    // A font that was copied from the cache has its license beside it. That
-    // in the project's own directory is the project's.
-    let license = (dir != root && dir.join("LICENSE").is_file()).then_some("LICENSE");
+    let license = license(&full, root).filter(|license| license.is_file());
     load(
         &name(full.file_stem()),
         &name(full.file_name()),
-        license,
+        license.map(|_| "LICENSE"),
         &|file| read(&dir.join(file)),
     )
-}
-
-fn read(path: &Path) -> Result<Vec<u8>, String> {
-    std::fs::read(path).map_err(|e| format!("cannot read {}: {e}", path.display()))
 }
 
 /// The font of the stylesheet `sheet`, for the directory `fonts/<dir>` of
@@ -172,10 +107,7 @@ fn load(
     license: Option<&str>,
     read: &dyn Fn(&str) -> Result<Vec<u8>, String>,
 ) -> Result<Font, String> {
-    let css = String::from_utf8(read(sheet)?)
-        .map_err(|_| format!("the stylesheet {sheet} is not UTF-8"))?;
-    let css = css.trim_start_matches('\u{feff}');
-    let parsed = Stylesheet::read(css).map_err(|e| format!("the stylesheet {sheet} {e}"))?;
+    let (css, parsed) = Stylesheet::from_file(sheet, read(sheet)?)?;
 
     let output = |file: &str, bytes: &[u8]| {
         let file = file.rsplit('/').next().unwrap_or(file);
@@ -211,7 +143,7 @@ fn load(
         named.map(|(_, path)| path.as_str()).unwrap_or_default()
     };
     // The files are beside the stylesheet.
-    let css = parsed.with_files(css, |file| {
+    let css = parsed.with_files(&css, |file| {
         let path = path_of(file);
         path.rsplit('/').next().unwrap_or(path).to_owned()
     });
@@ -240,31 +172,6 @@ fn load(
     })
 }
 
-/// The files that the font of a setting is read from, if it is a stylesheet
-/// of the project: a change of one changes the site.
-pub fn watched(reference: &Reference, root: &Path) -> Vec<PathBuf> {
-    let Reference::Stylesheet(path) = reference else {
-        return Vec::new();
-    };
-    let full = root.join(path);
-    let full = std::path::absolute(&full).unwrap_or(full);
-    let css = std::fs::read_to_string(&full).unwrap_or_default();
-    let sheet = Stylesheet::read(css.trim_start_matches('\u{feff}')).unwrap_or_default();
-    let dir = full.parent().unwrap_or(root);
-    let files: Vec<PathBuf> = sheet
-        .files()
-        .iter()
-        .map(|file| dir.join(decoded(file)))
-        .collect();
-    let mut watched = vec![full.clone()];
-    // See `of_project`.
-    if Path::new(path).components().count() > 1 {
-        watched.push(dir.join("LICENSE"));
-    }
-    watched.extend(files);
-    watched
-}
-
 /// `text` for a name in the output, which goes into URLs as it is.
 fn safe(text: &str) -> String {
     let safe = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | '@');
@@ -288,117 +195,20 @@ fn normal(path: &str) -> String {
     parts.join("/")
 }
 
-/// The path that a relative URL names: `My%20Font.woff2` is `My Font.woff2`.
-fn decoded(url: &str) -> String {
-    let mut bytes = Vec::new();
-    let mut rest = url.as_bytes();
-    while let Some((&first, after)) = rest.split_first() {
-        let code = after
-            .get(..2)
-            .filter(|code| first == b'%' && code.iter().all(u8::is_ascii_hexdigit))
-            .and_then(|code| u8::from_str_radix(std::str::from_utf8(code).ok()?, 16).ok());
-        bytes.push(code.unwrap_or(first));
-        rest = if code.is_some() { &after[2..] } else { after };
-    }
-    String::from_utf8(bytes).unwrap_or_else(|_| url.to_owned())
-}
-
-/// Fontsource itself. What it gives is kept in a directory.
-pub struct Online {
-    cache: PathBuf,
-}
-
-impl Online {
-    /// For the project in `root`.
-    pub fn new(root: &Path) -> Self {
-        Self {
-            cache: cache_dir(root),
-        }
-    }
-
-    /// Runs `ask` with a client, on a thread of its own: this may be called
-    /// inside of a runtime, which cannot wait for another.
-    fn run<T: Send>(
-        &self,
-        ask: impl AsyncFnOnce(FontSourceClient) -> Result<T, FontSourceError> + Send,
-    ) -> Result<T, Failure> {
-        static PROVIDER: Once = Once::new();
-        PROVIDER.call_once(|| {
-            // ring, which lsdocs has already, and not aws-lc, which needs more
-            // tools to build and has what protects secrets from quantum
-            // computers: font files are public.
-            #[allow(deprecated)]
-            let provider = rustls::crypto::ring::default_provider();
-            // An error says that the program has one already.
-            let _ = provider.install_default();
-        });
-        let work = || {
-            let runtime = tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .map_err(|e| Failure::Failed(e.to_string()))?;
-            runtime.block_on(async {
-                let client = FontSourceClient::with_cache_root(&self.cache).map_err(failure)?;
-                ask(client).await.map_err(failure)
-            })
-        };
-        std::thread::scope(|scope| scope.spawn(work).join())
-            .unwrap_or_else(|_| Err(Failure::Failed("the download stopped".into())))
-    }
-}
-
-impl Fontsource for Online {
-    fn whole_font(&self, family: &str, version: &str) -> Result<PathBuf, Failure> {
-        self.run(async |client| client.whole_font(family, version).await)
-    }
-
-    fn newest(&self, family: &str) -> Result<String, Failure> {
-        self.run(async |client| client.newest_version(family).await)
-    }
-}
-
-/// An error of the library, with its first cause. Those between repeat the
-/// address.
-fn failure(error: FontSourceError) -> Failure {
-    let first = std::error::Error::source(&error);
-    let first = std::iter::successors(first, |error| error.source()).last();
-    let message = match first {
-        Some(first) => format!("{error}: {first}"),
-        None => error.to_string(),
-    };
-    match error {
-        FontSourceError::FontFamilyNotFound { .. } | FontSourceError::VersionNotFound { .. } => {
-            Failure::Missing(message)
-        }
-        _ => Failure::Failed(message),
-    }
-}
-
-/// No network: fonts are in the theme, in the cache or in the project.
-pub struct Offline;
-
-impl Fontsource for Offline {
-    fn whole_font(&self, _: &str, _: &str) -> Result<PathBuf, Failure> {
-        Err(Failure::Failed("there is no network here".into()))
-    }
-
-    fn newest(&self, _: &str) -> Result<String, Failure> {
-        Err(Failure::Failed("there is no network here".into()))
-    }
-}
-
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, clippy::panic)]
     use super::*;
+    use lsdocs_plugin_sdk::fonts::{Failure, Offline, cache_dir, watched};
+    use std::path::PathBuf;
 
     /// No test may ask for a font.
     struct Unused;
     impl Fontsource for Unused {
-        fn whole_font(&self, family: &str, version: &str) -> Result<PathBuf, Failure> {
+        fn whole_font(&self, family: &str, version: &str, _: Kind) -> Result<PathBuf, Failure> {
             panic!("asked for {family} {version}")
         }
-        fn newest(&self, family: &str) -> Result<String, Failure> {
+        fn newest(&self, family: &str, _: Kind) -> Result<String, Failure> {
             panic!("asked for {family}")
         }
     }
@@ -406,10 +216,10 @@ mod tests {
     /// Gives one answer to each question.
     struct Answer(Result<PathBuf, Failure>, Result<String, Failure>);
     impl Fontsource for Answer {
-        fn whole_font(&self, _: &str, _: &str) -> Result<PathBuf, Failure> {
+        fn whole_font(&self, _: &str, _: &str, _: Kind) -> Result<PathBuf, Failure> {
             self.0.clone()
         }
-        fn newest(&self, _: &str) -> Result<String, Failure> {
+        fn newest(&self, _: &str, _: Kind) -> Result<String, Failure> {
             self.1.clone()
         }
     }
@@ -630,14 +440,5 @@ mod tests {
         let net = Answer(Err(gone.clone()), Err(gone));
         let error = get("fontsource:Inter@9.0.0", Path::new("x"), &net).unwrap_err();
         assert_eq!(error, "the newest is 6.1.0");
-    }
-
-    /// The thread, its runtime and the TLS provider work, inside of a
-    /// runtime too: the family is refused before anything is asked.
-    #[tokio::test]
-    async fn online_inside_a_runtime() {
-        let root = temp("online");
-        let error = Online::new(&root).newest("../x").unwrap_err();
-        assert!(matches!(error, Failure::Missing(_)), "{error:?}");
     }
 }
