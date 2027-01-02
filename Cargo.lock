@@ -340,9 +340,9 @@ checksum = "4788272fef8f150b09a9b1ab0ea347e332abec4fa5dfbce4f937fbf20fb25b69"
 
 [[package]]
 name = "fontsource_downloader"
-version = "0.5.0"
+version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0e6d05b183e4a2185a0002c59ca7ad4badd1a633e6154fc7e976164911bb5b57"
+checksum = "818f041e2610c7c8c8c53f40fdc297b54959516319787d88919055cbb0dffb0d"
 dependencies = [
  "directories",
  "log",
@@ -1323,7 +1323,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
