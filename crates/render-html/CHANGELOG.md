@@ -7,6 +7,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0](https://github.com/lsdocs/lsdocs-render-html/compare/lsdocs-render-html/v0.1.0...lsdocs-render-html/v0.2.0) - 2027-01-02
+
+### Added
+
+- prompts of sessions are muted, and not copied ([#89](https://github.com/lsdocs/lsdocs-render-html/pull/89))
+- formulas as MathML ([#86](https://github.com/lsdocs/lsdocs-render-html/pull/86))
+- self-hosted fonts, Roboto by default ([#79](https://github.com/lsdocs/lsdocs-render-html/pull/79))
+- [**breaking**] plugins draw their nodes, themes may ([#74](https://github.com/lsdocs/lsdocs-render-html/pull/74))
+- *(plain)* icons in the titles of admonitions ([#71](https://github.com/lsdocs/lsdocs-render-html/pull/71))
+- icons, admonitions that fold, and brand icons by name ([#69](https://github.com/lsdocs/lsdocs-render-html/pull/69))
+- *(default)* a menu of sliding tiers ([#68](https://github.com/lsdocs/lsdocs-render-html/pull/68))
+- API items show their scope, and are in the table of contents ([#66](https://github.com/lsdocs/lsdocs-render-html/pull/66))
+- the lsdocs-render-html executable ([#50](https://github.com/lsdocs/lsdocs-render-html/pull/50))
+- render cell spans, stub cells, image and figure size and alignment, sub/superscript ([#48](https://github.com/lsdocs/lsdocs-render-html/pull/48))
+- protocol 1.0-rc.6, version picker, repository link, canonical links ([#45](https://github.com/lsdocs/lsdocs-render-html/pull/45))
+- [**breaking**] new stage names ([#44](https://github.com/lsdocs/lsdocs-render-html/pull/44))
+- render ObjectTarget as an anchor and PendingReference as its text ([#34](https://github.com/lsdocs/lsdocs-render-html/pull/34))
+- *(render-html)* [**breaking**] protocol 1.0-rc.1, theme paths from the project root ([#32](https://github.com/lsdocs/lsdocs-render-html/pull/32))
+- buttons ([#29](https://github.com/lsdocs/lsdocs-render-html/pull/29))
+- report a theme directory's files as settings files ([#28](https://github.com/lsdocs/lsdocs-render-html/pull/28))
+- *(body)* show unknown doc tree nodes in a warning ([#27](https://github.com/lsdocs/lsdocs-render-html/pull/27))
+- *(body)* let block custom nodes ask for a pre ([#26](https://github.com/lsdocs/lsdocs-render-html/pull/26))
+- code block line numbers, highlighted lines and titles ([#25](https://github.com/lsdocs/lsdocs-render-html/pull/25))
+
+### Fixed
+
+- let a site's stylesheet set the fonts and main colors ([#82](https://github.com/lsdocs/lsdocs-render-html/pull/82))
+- `seealso` admonitions are purple, not gray ([#77](https://github.com/lsdocs/lsdocs-render-html/pull/77))
+- no vertical scrollbar in the tab bar ([#70](https://github.com/lsdocs/lsdocs-render-html/pull/70))
+- the table of contents follows links to ids with a percent sign ([#67](https://github.com/lsdocs/lsdocs-render-html/pull/67))
+- a README for the PyPI package ([#51](https://github.com/lsdocs/lsdocs-render-html/pull/51))
+- a section's label does not repeat the section's id ([#35](https://github.com/lsdocs/lsdocs-render-html/pull/35))
+
+### Other
+
+- fonts from the plugin SDK ([#88](https://github.com/lsdocs/lsdocs-render-html/pull/88))
+- *(themes)* styles in parts, shared between the themes ([#73](https://github.com/lsdocs/lsdocs-render-html/pull/73))
+- *(themes)* stylesheets from Sass ([#72](https://github.com/lsdocs/lsdocs-render-html/pull/72))
+- bump lsdocs-plugin-sdk (protocol 0.10.0) ([#55](https://github.com/lsdocs/lsdocs-render-html/pull/55))
+- bump lsdocs-plugin-sdk (protocol 0.9.0) ([#53](https://github.com/lsdocs/lsdocs-render-html/pull/53))
+- [**breaking**] collections and typed syntax items ([#42](https://github.com/lsdocs/lsdocs-render-html/pull/42))
+- declare hooks ([#38](https://github.com/lsdocs/lsdocs-render-html/pull/38))
+- parse with lsdocs-parser-markdown's myst dialect ([#23](https://github.com/lsdocs/lsdocs-render-html/pull/23))
+
 ## [0.1.0](https://github.com/lsdocs/lsdocs-render-html/releases/tag/lsdocs-render-html/v0.1.0) - 2026-11-23
 
 ### Added
