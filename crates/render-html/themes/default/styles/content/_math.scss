@@ -1,2 +1,6 @@
-// Math, before (or without) a typesetting script.
-.lsd-math-display { display: block; overflow-x: auto; margin: 1em 0; text-align: center; }
+// Formulas, in the font for them.
+@use "sass:meta";
+
+@include meta.load-css("shared/styles/math");
+
+.lsd-math math { font-family: var(--lsd-font-math); }

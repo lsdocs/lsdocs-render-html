@@ -259,7 +259,8 @@ mod tests {
     #[test]
     fn one_font_for_both_settings_is_written_once() {
         let root = project("both");
-        let both = json!({"font_text": "fonts/a.css", "font_code": "fonts/a.css"});
+        let both =
+            json!({"font_text": "fonts/a.css", "font_code": "fonts/a.css", "font_math": "system"});
         let prepared = prepared(&root, both).unwrap();
         assert_eq!(font_files(&prepared).len(), 2);
         let html = page(&prepared);
@@ -323,16 +324,30 @@ mod tests {
         let prepared = prepared(Path::new("x"), json!({})).unwrap();
         let files = font_files(&prepared);
         let count = |end: &str| files.iter().filter(|path| path.ends_with(end)).count();
-        assert_eq!((count(".woff2"), count(".txt"), count(".css")), (34, 2, 2));
-        assert_eq!(files.len(), 38);
+        assert_eq!((count(".woff2"), count(".txt"), count(".css")), (35, 3, 3));
+        assert_eq!(files.len(), 41);
         let html = page(&prepared);
         for part in [
             "text: \"Roboto Variable\", var(",
             "code: \"Roboto Mono Variable\", var(",
+            "math: \"STIX Two Math\", math;",
+            "/stix-two-math.",
             "<link rel=\"preload\" href=\"../_lsdocs/fonts/roboto@6.0.1/roboto-latin-wght-normal.",
         ] {
             assert!(html.contains(part), "no {part} in {html}");
         }
+    }
+
+    /// The font for formulas is large: without it, no page names it.
+    #[test]
+    fn formulas_in_a_font_of_the_system() {
+        let prepared = prepared(Path::new("x"), json!({"font_math": "system"})).unwrap();
+        assert_eq!(font_files(&prepared).len(), 38);
+        let html = page(&prepared);
+        assert!(
+            !html.contains("--lsd-font-math") && !html.contains("stix"),
+            "{html}"
+        );
     }
 
     #[test]

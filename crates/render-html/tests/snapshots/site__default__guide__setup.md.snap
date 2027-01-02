@@ -10,12 +10,13 @@ expression: html
 <meta name="readthedocs-addons-api-version" content="1">
 <script>try{var s=localStorage.getItem("lsd-scheme");if(s==="light"||s==="dark"||s==="auto")document.documentElement.setAttribute("data-lsd-scheme",s)}catch(e){}</script>
 <title>Setup | Test site</title>
-<link rel="stylesheet" href="../_lsdocs/content.795393d7.css">
+<link rel="stylesheet" href="../_lsdocs/content.e8d111ac.css">
 <link rel="stylesheet" href="../_lsdocs/theme.84461924.css">
-<style>@layer lsd-base { :root { --lsd-primary-fg: #fff; --lsd-font-text: "Roboto Variable", var(--lsd-font-system); --lsd-font-code: "Roboto Mono Variable", var(--lsd-font-mono); --lsd-primary: #4051b5; --lsd-accent: #526cfe; } }</style>
+<style>@layer lsd-base { :root { --lsd-primary-fg: #fff; --lsd-font-text: "Roboto Variable", var(--lsd-font-system); --lsd-font-code: "Roboto Mono Variable", var(--lsd-font-mono); --lsd-font-math: "STIX Two Math", math; --lsd-primary: #4051b5; --lsd-accent: #526cfe; } }</style>
 <link rel="preload" href="../_lsdocs/fonts/roboto@6.0.1/roboto-latin-wght-normal.32bc7dc7.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="../_lsdocs/fonts/roboto@6.0.1/roboto.b853bcc1.css">
 <link rel="stylesheet" href="../_lsdocs/fonts/roboto-mono@6.0.1/roboto-mono.886e7c0b.css">
+<link rel="stylesheet" href="../_lsdocs/fonts/stix-two-math@6.0.0/stix-two-math.0b91d583.css">
 
 <script type="importmap">{"imports":{"../_lsdocs/js/copy.js":"../_lsdocs/js/copy.40b662e7.js","../_lsdocs/js/labels.js":"../_lsdocs/js/labels.ac59fc81.js","../_lsdocs/js/lines.js":"../_lsdocs/js/lines.31adddef.js","../_lsdocs/js/main.js":"../_lsdocs/js/main.ab54e397.js","../_lsdocs/js/menu.js":"../_lsdocs/js/menu.be3f4507.js","../_lsdocs/js/palette.js":"../_lsdocs/js/palette.87e930d9.js","../_lsdocs/js/search-worker.js":"../_lsdocs/js/search-worker.44f87d98.js","../_lsdocs/js/search.js":"../_lsdocs/js/search.44dfbb00.js","../_lsdocs/js/state.js":"../_lsdocs/js/state.73863860.js","../_lsdocs/js/tabs.js":"../_lsdocs/js/tabs.2cca5b7a.js","../_lsdocs/js/toc.js":"../_lsdocs/js/toc.d3cc4376.js","../_lsdocs/js/vendor/signals-core.mjs":"../_lsdocs/js/vendor/signals-core.a8fd2fea.mjs","../_lsdocs/js/versions.js":"../_lsdocs/js/versions.9a319003.js"}}</script>
 <script type="application/json" id="lsd-labels">{"copied": "Copied to clipboard", "copy": "Copy to clipboard", "copy_failed": "Copy failed", "scheme": "Color scheme", "scheme_auto": "System", "scheme_dark": "Dark", "scheme_light": "Light", "search": "Search", "search_close": "Close", "search_failed": "Search is unavailable", "search_many": "{count} results", "search_none": "No results", "search_one": "1 result", "search_placeholder": "Search the site", "version": "Version"}</script>
@@ -68,6 +69,14 @@ expression: html
 <dt>Term</dt>
 <dd>Its definition.</dd>
 </dl>
+</section>
+<section id="formulas">
+<h2>Formulas <a class="lsd-anchor" href="#formulas" aria-label="Link to this section">#</a></h2>
+<p>The mean is <span class="lsd-math lsd-math-inline"><math><semantics><mrow><mover accent="true"><mi>x</mi><mo stretchy="false" lspace="0" rspace="0">¯</mo></mover><mo>=</mo><mfrac><mn>1</mn><mi>n</mi></mfrac><mspace width="0.1667em"/><msub><mo largeop="true" lspace="0" rspace="0">∑</mo><mi>i</mi></msub><mspace width="0.1667em"/><msub><mi>x</mi><mi>i</mi></msub></mrow><annotation encoding="application/x-tex">\bar{x} = \frac{1}{n} \sum_i x_i</annotation></semantics></math></span>.</p>
+<p><span class="lsd-math lsd-math-display"><math display="block"><semantics><mrow><mi>f</mi><mo stretchy="false">(</mo><mi>x</mi><mo stretchy="false" lspace="0" rspace="0.2778em">)</mo><mo lspace="0" rspace="0.2778em">=</mo><mrow><mo form="prefix" fence="true" stretchy="true" symmetric="true">{</mo><mtable style="line-height:1"><mtr><mtd style="text-align:left;padding:0 0.5em 0.2em 0"><mspace width="0" height="0.7em" depth="0.3em"/><mi>x</mi></mtd><mtd style="text-align:left;padding:0 0 0.2em 0.5em"><mtext>if </mtext><mi>x</mi><mo>&gt;</mo><mn>0</mn></mtd></mtr><mtr><mtd style="text-align:left;padding:0.2em 0.5em 0 0"><mspace width="0" height="0.7em" depth="0.3em"/><mn>0</mn></mtd><mtd style="text-align:left;padding:0.2em 0 0 0.5em"><mtext>otherwise</mtext></mtd></mtr></mtable></mrow></mrow><annotation encoding="application/x-tex">f(x) = \begin{cases}
+  x &amp; \text{if } x &gt; 0 \\
+  0 &amp; \text{otherwise}
+\end{cases} \tag{1}</annotation></semantics></math><span class="lsd-math-number">(1)</span></span></p>
 </section>
 </section>
 

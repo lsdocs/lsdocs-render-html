@@ -12,14 +12,14 @@ use std::ops::Range;
 
 use lsdocs_plugin_sdk::doctree::{
     Admonition, Align, Caption, CodeBlock, Collapsible, Custom, Document, Heading, ImageAlign,
-    Link, Node,
+    Link, Math, Node, Span,
 };
 use lsdocs_plugin_sdk::html::{escape, link_href};
 use minijinja::value::Serde;
 use minijinja::{Environment, Template, Value, context};
 
-use crate::Options;
 use crate::code::{self, Mark, mark, text as text_of};
+use crate::{MathOutput, Options, math};
 
 /// Elements a block `custom` node may ask for with `html_tag`. A `pre`
 /// keeps its content's spaces and newlines; for text drawn like a code
@@ -48,20 +48,34 @@ pub fn body(doc: &Document, options: &Options) -> String {
     out
 }
 
+/// A page's body, and what the author should know about it.
+#[derive(Debug, Default)]
+pub(crate) struct Body {
+    pub html: String,
+    /// The kinds of the nodes of which nothing shows, as no plugin draws
+    /// them and they have no children.
+    pub lost: BTreeSet<String>,
+    /// The formulas that are shown as LaTeX: where, and why.
+    pub formulas: Vec<(Option<Span>, String)>,
+}
+
 /// [`body`] with the templates for nodes that `env` has
-/// (`nodes/<kind>.html`), and the kinds of the nodes of which nothing
-/// shows, as no plugin draws them and they have no children.
+/// (`nodes/<kind>.html`).
 pub(crate) fn body_with(
     doc: &Document,
     options: &Options,
     env: &Environment<'_>,
-) -> Result<(String, BTreeSet<String>), minijinja::Error> {
+) -> Result<Body, minijinja::Error> {
     let page = Page::new(doc, options, Some(env));
     let mut out = String::new();
     children(&page, &doc.children, &mut out);
     match page.error.into_inner() {
         Some(error) => Err(error),
-        None => Ok((out, page.lost.into_inner())),
+        None => Ok(Body {
+            html: out,
+            lost: page.lost.into_inner(),
+            formulas: page.formulas.into_inner(),
+        }),
     }
 }
 
@@ -79,8 +93,9 @@ struct Page<'a> {
     env: Option<&'a Environment<'a>>,
     /// The first error of a node's template.
     error: RefCell<Option<minijinja::Error>>,
-    /// See [`body_with`].
+    /// See [`Body`].
     lost: RefCell<BTreeSet<String>>,
+    formulas: RefCell<Vec<(Option<Span>, String)>>,
 }
 
 impl<'a> Page<'a> {
@@ -91,6 +106,7 @@ impl<'a> Page<'a> {
             env,
             error: RefCell::default(),
             lost: RefCell::default(),
+            formulas: RefCell::default(),
         }
     }
 
@@ -128,6 +144,37 @@ impl<'a> Page<'a> {
             self.lost.borrow_mut().insert(n.kind.clone());
         }
     }
+}
+
+/// A formula, in a span even on lines of its own, as it may sit inside a
+/// paragraph.
+fn formula(opts: &Page<'_>, n: &Math, out: &mut String) {
+    let (place, open, close) = if n.display {
+        ("display", "\\[", "\\]")
+    } else {
+        ("inline", "\\(", "\\)")
+    };
+    out.push_str(&format!("<span class=\"lsd-math lsd-math-{place}\">"));
+    match &opts.options.math {
+        // Delimited, for a script (KaTeX or MathJax).
+        MathOutput::Source => out.push_str(&format!("{open}{}{close}", escape(&n.value))),
+        MathOutput::Mathml(macros) => match math::convert(&n.value, n.display, macros) {
+            Ok(formula) => {
+                out.push_str(&formula.mathml);
+                if let Some(tag) = formula.tag {
+                    out.push_str(&format!("<span class=\"lsd-math-number\">{tag}</span>"));
+                }
+            }
+            Err(error) => {
+                out.push_str(&format!(
+                    "<code class=\"lsd-math-source\">{}</code>",
+                    escape(n.value.trim())
+                ));
+                opts.formulas.borrow_mut().push((n.span, error));
+            }
+        },
+    }
+    out.push_str("</span>");
 }
 
 /// The title of an admonition that has none: `note` becomes `Note`.
@@ -665,16 +712,7 @@ fn render(opts: &Page<'_>, node: &Node, out: &mut String) {
             children(opts, &n.children, out);
             out.push_str("</div>\n");
         }
-        // Delimited for client-side typesetting (KaTeX or MathJax). A span
-        // even for display math, which may sit inside a paragraph.
-        Node::Math(n) if n.display => out.push_str(&format!(
-            "<span class=\"lsd-math lsd-math-display\">\\[{}\\]</span>",
-            escape(&n.value)
-        )),
-        Node::Math(n) => out.push_str(&format!(
-            "<span class=\"lsd-math lsd-math-inline\">\\({}\\)</span>",
-            escape(&n.value)
-        )),
+        Node::Math(n) => formula(opts, n, out),
         // A code block with a caption is one `lsd-code` figure.
         Node::Figure(n) if code_with_caption(&n.children).is_some() => {
             if let Some((code, caption)) = code_with_caption(&n.children) {
@@ -1572,9 +1610,12 @@ mod tests {
             "<dd><p>Meaning</p>",
             "</dd>",
             "</dl>",
-            "<p><span id=\"here\"></span><span class=\"lsd-math lsd-math-inline\">\\(a&lt;b\\)</span>\
+            "<p><span id=\"here\"></span><span class=\"lsd-math lsd-math-inline\"><math><semantics><mrow><mi>a</mi><mo>&lt;</mo><mi>b</mi></mrow>\
+             <annotation encoding=\"application/x-tex\">a&lt;b</annotation></semantics></math></span>\
              <sup class=\"lsd-footnote-ref\"><a href=\"#fn-1\" id=\"fnref-1\">1</a></sup></p>",
-            "<span class=\"lsd-math lsd-math-display\">\\[x^2\\]</span>\
+            "<span class=\"lsd-math lsd-math-display\"><math display=\"block\"><semantics>\
+             <msup><mi>x</mi><mn>2</mn></msup>\
+             <annotation encoding=\"application/x-tex\">x^2</annotation></semantics></math></span>\
              <figure class=\"lsd-figure\" id=\"fig\">",
             "<img src=\"a.png\" alt=\"A\"><figcaption>An A</figcaption>",
             "</figure>",
@@ -1963,6 +2004,69 @@ mod tests {
                  f(<a href=\"#U\">U</a>)</code></pre></div>\n"
             );
         }
+    }
+
+    fn formulas(nodes: &[(&str, bool)], settings: serde_json::Value) -> Body {
+        let mut doc = Document::new("a.md");
+        for (at, (value, display)) in (0..).zip(nodes) {
+            doc.children.push(Node::Math(Math {
+                value: (*value).into(),
+                display: *display,
+                span: Some(Span::new(at, at + 1)),
+            }));
+        }
+        let options = Options::from_value(&settings);
+        body_with(&doc, &options, &Environment::new()).unwrap()
+    }
+
+    #[test]
+    fn formulas_with_numbers_and_macros() {
+        let body = formulas(
+            &[("\\R \\tag{2}", true)],
+            serde_json::json!({"math_macros": {"\\R": "\\mathbb{R}"}}),
+        );
+        assert_eq!(
+            body.html,
+            "<span class=\"lsd-math lsd-math-display\"><math display=\"block\"><semantics>\
+             <mi>\u{211d}</mi><annotation encoding=\"application/x-tex\">\\R \\tag{2}</annotation>\
+             </semantics></math><span class=\"lsd-math-number\">(2)</span></span>"
+        );
+        assert_eq!(body.formulas, []);
+    }
+
+    /// What is not known is shown as it is written, and the author told.
+    #[test]
+    fn a_formula_that_is_not_understood_is_shown_as_latex() {
+        let body = formulas(
+            &[("x", false), (" \\ce{<} ", false)],
+            serde_json::Value::Null,
+        );
+        assert!(
+            body.html.ends_with(
+                "<span class=\"lsd-math lsd-math-inline\">\
+                 <code class=\"lsd-math-source\">\\ce{&lt;}</code></span>"
+            ),
+            "{}",
+            body.html
+        );
+        assert_eq!(
+            body.formulas,
+            [(Some(Span::new(1, 2)), "unknown command `\\ce`".to_owned())]
+        );
+    }
+
+    #[test]
+    fn formulas_for_a_script() {
+        let body = formulas(
+            &[("a<b", false), ("\\ce{x}", true)],
+            serde_json::json!({"math": "source"}),
+        );
+        assert_eq!(
+            body.html,
+            "<span class=\"lsd-math lsd-math-inline\">\\(a&lt;b\\)</span>\
+             <span class=\"lsd-math lsd-math-display\">\\[\\ce{x}\\]</span>"
+        );
+        assert_eq!(body.formulas, []);
     }
 
     #[test]

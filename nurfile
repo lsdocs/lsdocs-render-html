@@ -193,22 +193,33 @@ def theme-compile-styles [src: string, themes: string, out: string]: nothing -> 
     }
 }
 
-# The npm packages of the fonts that the theme ships: name and version.
+# The npm packages of the fonts that the theme ships: name, version,
+# directory, and its stylesheets. Variable fonts are upright and italic with
+# the weight axis, others (that for formulas) regular.
 def theme-font-packages [src: string]: nothing -> table {
-    ls --short-names ($src | path join node_modules "@fontsource-variable")
-    | get name
-    | each {|id| {id: $id, version: (open ($src | path join node_modules "@fontsource-variable" $id package.json) | get version)} }
+    [
+        [scope, sheets];
+        ["@fontsource-variable", [index.css wght-italic.css]]
+        ["@fontsource", [index.css]]
+    ]
+    | each {|kind|
+        let dir = $src | path join node_modules $kind.scope
+        ls --short-names $dir | get name | each {|id|
+            let pkg = $dir | path join $id
+            {id: $id, version: (open ($pkg | path join package.json) | get version), dir: $pkg, sheets: $kind.sheets}
+        }
+    }
+    | flatten
 }
 
-# Copies the fonts that the theme ships, upright and italic with the weight
-# axis, to `out`, each as `<id>@<version>/` like in lsdocs' cache of fonts.
+# Copies the fonts that the theme ships to `out`, each as `<id>@<version>/` like in lsdocs' cache of fonts.
 def theme-fonts [src: string, out: string]: nothing -> nothing {
     rm --recursive --force $out
     for font in (theme-font-packages $src) {
-        let pkg = $src | path join node_modules "@fontsource-variable" $font.id
+        let pkg = $font.dir
         let dir = $out | path join $"($font.id)@($font.version)"
         mkdir ($dir | path join files)
-        let css = [index.css wght-italic.css]
+        let css = $font.sheets
         | each {|sheet| open --raw ($pkg | path join $sheet) | decode utf-8 }
         | str join "\n"
         $css | save --raw ($dir | path join $"($font.id).css")

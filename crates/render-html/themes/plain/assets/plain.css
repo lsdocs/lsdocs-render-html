@@ -209,6 +209,42 @@ pre code {
   padding: 0;
 }
 
+.lsd-math-display {
+  display: flex;
+  align-items: center;
+  justify-content: safe center;
+  margin: 0.5em 0;
+  padding: 0.5em 0;
+  overflow: auto hidden;
+}
+
+.lsd-math-display > math {
+  flex: 1 0 auto;
+}
+
+.lsd-math-display > .lsd-math-source {
+  margin: auto;
+}
+
+.lsd-math-number {
+  flex: none;
+  padding-left: 1em;
+}
+
+.lsd-math-source {
+  white-space: pre-wrap;
+}
+
+@media (max-width: 48em) {
+  .lsd-math-inline:has(> math) {
+    display: inline-flex;
+    max-width: 100%;
+    box-sizing: border-box;
+    padding: 0.5em 0;
+    margin: -0.5em 0;
+    overflow: auto hidden;
+  }
+}
 .lsd-button-row[data-align=center] {
   text-align: center;
 }
