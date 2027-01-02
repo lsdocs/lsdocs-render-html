@@ -332,9 +332,10 @@ img {
   font-weight: 600;
 }
 
-.hl-prompt {
+.hl-separator.hl-prompt {
   color: var(--hl-comment);
   font-style: normal;
+  -webkit-user-select: none;
   user-select: none;
 }
 

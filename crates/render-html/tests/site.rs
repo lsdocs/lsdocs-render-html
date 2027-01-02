@@ -147,6 +147,22 @@ fn drawn_page() -> Document {
         }
         custom("icon", all, Vec::new())
     };
+    let session = highlighted(
+        "console",
+        json!([
+            ["punctuation.separator.prompt.shell", ["$ "]],
+            [
+                "source.shell.bash",
+                [["support.function", ["echo"]], " a\n"]
+            ],
+            "a\n",
+        ]),
+        CodeBlock {
+            language: Some("console".into()),
+            value: "$ echo a\na\n".into(),
+            ..CodeBlock::default()
+        },
+    );
     let code = highlighted(
         "rust",
         json!([
@@ -246,6 +262,7 @@ fn drawn_page() -> Document {
                 tab("Table", vec![table]),
             ]),
             signature,
+            session,
         ],
         ..Section::default()
     })];

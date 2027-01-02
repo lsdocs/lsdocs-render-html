@@ -76,7 +76,10 @@ img { max-width: 100%; }
 .hl-variable.hl-parameter { color: var(--hl-param); }
 .hl-markup.hl-heading { color: var(--hl-constant); font-weight: 600; }
 // Of a session: not part of a selection, so that what is copied runs.
-.hl-prompt { color: var(--hl-comment); font-style: normal; user-select: none; }
+.hl-separator.hl-prompt {
+  color: var(--hl-comment); font-style: normal;
+  -webkit-user-select: none; user-select: none;
+}
 .lsd-toc { background: var(--soft); border: 1px solid var(--border); border-radius: 6px; padding: 0.5rem 1rem; }
 .lsd-toc ul { margin: 0; padding-left: 1.25rem; }
 .lsd-toc p { margin: 0; }

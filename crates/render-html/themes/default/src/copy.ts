@@ -14,8 +14,8 @@ const SHOWN = 2000;
 
 /**
  * Puts `text` on the clipboard. Where the Clipboard API is missing or
- * refused (pages served over plain HTTP, embedded browsers), copies the
- * selected contents of `element` instead.
+ * refused (pages served over plain HTTP, embedded browsers), selects the
+ * contents of `element` and copies `text` in their place.
  */
 async function write(text: string, element: Element): Promise<void> {
   try {
@@ -29,10 +29,17 @@ async function write(text: string, element: Element): Promise<void> {
     range.selectNodeContents(element);
     selection.removeAllRanges();
     selection.addRange(range);
+    const copy = (event: ClipboardEvent): void => {
+      if (!event.clipboardData) return;
+      event.clipboardData.setData("text/plain", text);
+      event.preventDefault();
+    };
+    document.addEventListener("copy", copy);
     try {
       // Deprecated, but the only way left.
       if (!document.execCommand("copy")) throw new Error("copy refused");
     } finally {
+      document.removeEventListener("copy", copy);
       selection.removeAllRanges();
       for (const r of saved) selection.addRange(r);
     }
@@ -52,11 +59,11 @@ interface Piece {
  */
 export function codeText(code: Piece): string {
   const has = (node: Piece, name: string): boolean => node.classList?.contains(name) ?? false;
-  const isSession = (node: Piece): boolean =>
-    has(node, "hl-prompt") || [...node.childNodes].some(isSession);
+  const isPrompt = (node: Piece): boolean => has(node, "hl-separator") && has(node, "hl-prompt");
+  const isSession = (node: Piece): boolean => isPrompt(node) || [...node.childNodes].some(isSession);
   const typed = (node: Piece): string => {
     const nodes = [...node.childNodes];
-    if (has(node, "hl-prompt")) return "";
+    if (isPrompt(node)) return "";
     return nodes.length ? nodes.map(typed).join("") : (node.textContent ?? "");
   };
   // What was printed is in none of the highlighter's elements.

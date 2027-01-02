@@ -169,6 +169,9 @@ test("a_session_is_copied_as_its_code", () => {
     span("lsd-link", text("output")),
   );
   assert.equal(codeText(session), "x = \"\"\"a\nb\"\"\"\nx");
+  // Batch has a scope of that name too (`set /p`).
+  const batch = span("", span("hl-source", text("set /p "), span("hl-meta hl-prompt hl-set", text("A=?"))));
+  assert.equal(codeText(batch), "set /p A=?");
   // Anything else as it is.
   const code = span("", span("hl-source", text("a\n")), text("b\n\n"));
   assert.equal(codeText(code), "a\nb\n");

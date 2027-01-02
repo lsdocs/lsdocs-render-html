@@ -8,7 +8,7 @@ expression: "serde_json::to_string_pretty(&entry).unwrap()"
     {
       "id": "drawn",
       "title": "Drawn",
-      "text": "Outer. Set up With . fn new() -> Vec<&str> cell Out fn new() -> Vec<&str>"
+      "text": "Outer. Set up With . fn new() -> Vec<&str> cell Out fn new() -> Vec<&str> $ echo a a"
     }
   ]
 }
