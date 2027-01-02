@@ -332,6 +332,13 @@ img {
   font-weight: 600;
 }
 
+.hl-separator.hl-prompt {
+  color: var(--hl-comment);
+  font-style: normal;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 .lsd-toc {
   background: var(--soft);
   border: 1px solid var(--border);

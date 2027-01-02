@@ -108,6 +108,7 @@ lsd-copy { display: block; position: relative; margin-block: 0 1em; }
     border-start-start-radius: var(--lsd-radius);
     border-end-start-radius: var(--lsd-radius);
     border-inline-end: 1px solid var(--lsd-border);
+    -webkit-user-select: none;
     user-select: none;
   }
 }
@@ -121,3 +122,10 @@ lsd-copy { display: block; position: relative; margin-block: 0 1em; }
 .hl-entity.hl-name.hl-tag { color: var(--lsd-hl-tag); }
 .hl-variable.hl-parameter { color: var(--lsd-hl-param); }
 .hl-markup.hl-heading { color: var(--lsd-hl-keyword); font-weight: 700; }
+// Of a session: not part of a selection, so that what is copied runs.
+.hl-separator.hl-prompt {
+  color: var(--lsd-hl-comment);
+  font-style: normal;
+  -webkit-user-select: none;
+  user-select: none;
+}

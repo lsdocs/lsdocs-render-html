@@ -14,8 +14,8 @@ const SHOWN = 2000;
 
 /**
  * Puts `text` on the clipboard. Where the Clipboard API is missing or
- * refused (pages served over plain HTTP, embedded browsers), copies the
- * selected contents of `element` instead.
+ * refused (pages served over plain HTTP, embedded browsers), selects the
+ * contents of `element` and copies `text` in their place.
  */
 async function write(text: string, element: Element): Promise<void> {
   try {
@@ -29,14 +29,48 @@ async function write(text: string, element: Element): Promise<void> {
     range.selectNodeContents(element);
     selection.removeAllRanges();
     selection.addRange(range);
+    const copy = (event: ClipboardEvent): void => {
+      if (!event.clipboardData) return;
+      event.clipboardData.setData("text/plain", text);
+      event.preventDefault();
+    };
+    document.addEventListener("copy", copy);
     try {
       // Deprecated, but the only way left.
       if (!document.execCommand("copy")) throw new Error("copy refused");
     } finally {
+      document.removeEventListener("copy", copy);
       selection.removeAllRanges();
       for (const r of saved) selection.addRange(r);
     }
   }
+}
+
+/** What {@link codeText} reads of a node. */
+interface Piece {
+  readonly childNodes: Iterable<Piece>;
+  readonly textContent: string | null;
+  readonly classList?: { contains(name: string): boolean };
+}
+
+/**
+ * The code in `code`, without the newline at its end. Of a session (`pycon`,
+ * `console`), only what was typed: no prompts and no output, so that it runs.
+ */
+export function codeText(code: Piece): string {
+  const has = (node: Piece, name: string): boolean => node.classList?.contains(name) ?? false;
+  const isPrompt = (node: Piece): boolean => has(node, "hl-separator") && has(node, "hl-prompt");
+  const isSession = (node: Piece): boolean => isPrompt(node) || [...node.childNodes].some(isSession);
+  const typed = (node: Piece): string => {
+    const nodes = [...node.childNodes];
+    if (isPrompt(node)) return "";
+    return nodes.length ? nodes.map(typed).join("") : (node.textContent ?? "");
+  };
+  // What was printed is in none of the highlighter's elements.
+  const text = isSession(code)
+    ? [...code.childNodes].filter((node) => has(node, "hl-source")).map(typed).join("")
+    : (code.textContent ?? "");
+  return text.replace(/\n$/, "");
 }
 
 /** Defines `<lsd-copy>`. */
@@ -97,7 +131,7 @@ export function define(): void {
         button.addEventListener(
           "click",
           () => {
-            const text = (pre.textContent ?? "").replace(/\n$/, "");
+            const text = codeText(pre.querySelector("code") ?? pre);
             write(text, pre).then(
               () => abort.signal.aborted || show(label("copied"), true),
               () => abort.signal.aborted || show(label("copy_failed"), false),

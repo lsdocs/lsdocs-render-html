@@ -385,6 +385,7 @@
     border-start-start-radius: var(--lsd-radius);
     border-end-start-radius: var(--lsd-radius);
     border-inline-end: 1px solid var(--lsd-border);
+    -webkit-user-select: none;
     user-select: none;
   }
 
@@ -424,6 +425,13 @@
   .hl-markup.hl-heading {
     color: var(--lsd-hl-keyword);
     font-weight: 700;
+  }
+
+  .hl-separator.hl-prompt {
+    color: var(--lsd-hl-comment);
+    font-style: normal;
+    -webkit-user-select: none;
+    user-select: none;
   }
   .lsd-table {
     margin: 0 0 1em;

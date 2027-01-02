@@ -8,7 +8,7 @@ expression: html
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title> Drawn | Test site</title>
-<link rel="stylesheet" href="_lsdocs/plain.db4a0dc9.css">
+<link rel="stylesheet" href="_lsdocs/plain.acc3b273.css">
 
 </head>
 <body>
@@ -44,6 +44,9 @@ expression: html
 </lsd-tabs>
 <div class="lsd-api-signature"><pre class="highlight"><code class="language-rust"><span class="hl-storage hl-type">fn</span> <span class="hl-entity hl-name hl-function"><span class="lsd-api-name">new</span></span>() -&gt; <span class="hl-support"><a href="api.html#vec">Vec</a><span class="hl-punctuation"><a href="api.html#vec">&lt;</a></span><a href="api.html#vec">&amp;str</a><span class="hl-punctuation"><a href="api.html#vec">&gt;</a></span></span>
 </code></pre></div>
+<lsd-copy><figure class="lsd-code" data-language="console"><pre class="highlight"><code class="language-console"><span class="hl-punctuation hl-separator hl-prompt hl-shell">$ </span><span class="hl-source hl-shell hl-bash"><span class="hl-support hl-function">echo</span> a
+</span>a
+</code></pre></figure></lsd-copy>
 </section>
 
 </main>

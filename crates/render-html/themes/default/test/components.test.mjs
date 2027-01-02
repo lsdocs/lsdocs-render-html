@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { codeText } from "../assets/js/copy.js";
 import { gradient, numbers, parseLines, runs } from "../assets/js/lines.js";
 import { closesMenu } from "../assets/js/menu.js";
 import { nextScheme } from "../assets/js/palette.js";
@@ -142,4 +143,37 @@ test("links_in_the_page_close_the_menu", () => {
   assert.equal(closesMenu("https://example.com/guide/a.html#b", page), false);
   assert.equal(closesMenu("https://example.com/guide/b.html#b", page), false);
   assert.equal(closesMenu("https://example.com/guide/b.html", page), false);
+});
+
+test("a_session_is_copied_as_its_code", () => {
+  const text = (value) => ({ childNodes: [], textContent: value });
+  const span = (classes, ...childNodes) => ({
+    childNodes,
+    classList: { contains: (name) => classes.split(" ").includes(name) },
+    get textContent() {
+      return childNodes.map((node) => node.textContent).join("");
+    },
+  });
+  const prompt = (value) => span("hl-punctuation hl-separator hl-prompt", text(value));
+  const session = span(
+    "language-pycon",
+    prompt(">>> "),
+    span(
+      "hl-source hl-python",
+      text("x = "),
+      span("hl-string", text("\"\"\"a\n"), prompt("... "), text("b\"\"\"\n")),
+    ),
+    prompt(">>> "),
+    span("hl-source hl-python", text("x\n")),
+    text("'a\\nb'\n"),
+    span("lsd-link", text("output")),
+  );
+  assert.equal(codeText(session), "x = \"\"\"a\nb\"\"\"\nx");
+  // Batch has a scope of that name too (`set /p`).
+  const batch = span("", span("hl-source", text("set /p "), span("hl-meta hl-prompt hl-set", text("A=?"))));
+  assert.equal(codeText(batch), "set /p A=?");
+  // Anything else as it is.
+  const code = span("", span("hl-source", text("a\n")), text("b\n\n"));
+  assert.equal(codeText(code), "a\nb\n");
+  assert.equal(codeText(span("", text("a"))), "a");
 });
