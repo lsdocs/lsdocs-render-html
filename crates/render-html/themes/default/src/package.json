@@ -8,8 +8,8 @@
     "@fontsource-variable/roboto": "6.0.1",
     "@fontsource-variable/roboto-mono": "6.0.1",
     "@fontsource/stix-two-math": "6.0.0",
-    "@preact/signals-core": "1.14.5",
+    "@preact/signals-core": "1.15.0",
     "sasso": "0.23.4",
-    "typescript": "7.0.2"
+    "typescript": "7.1.2"
   }
 }
