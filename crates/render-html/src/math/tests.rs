@@ -463,6 +463,7 @@ fn unknown() {
         ("a \\& \\@", "unknown command `\\@`"),
         ("\\frac{a}", "`\\frac` lacks an argument"),
         ("\\sqrt", "`\\sqrt` lacks an argument"),
+        ("\\R", "unknown command `\\R`"),
         ("a $ b", "`$` inside of a formula"),
         ("\\color{red;x:y}a", "`\\color` has no color `red;x:y`"),
         (

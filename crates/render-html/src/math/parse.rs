@@ -42,6 +42,9 @@ pub fn formula(
         (Some(row), None) => row.tag.take(),
         _ => None,
     };
+    if tag.is_some() && !display {
+        return Err("`\\tag` in a formula within a line".into());
+    }
     let content = match (one, rows.pop()) {
         (true, Some(Row { mut cells, .. })) => cells.pop().unwrap_or_default().items,
         (_, last) => {

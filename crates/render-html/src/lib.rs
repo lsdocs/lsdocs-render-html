@@ -26,6 +26,8 @@
 //! | `theme_settings` | none | Settings for the theme, each declared (with its default) in the theme's `theme.toml`. |
 //! | `overrides` | none | A directory (relative to the project directory) whose `templates/` and `assets/` are layered on the theme's, file by file. |
 //! | `heading_anchors` | `true` | Add a `#` link to each heading, and each API item's signature, with an id. |
+//! | `math` | `"mathml"` | How formulas are written: `"mathml"`, which browsers draw without a script, or `"source"`, LaTeX between `\(` and `\)` or `\[` and `\]`, for a script such as MathJax. |
+//! | `math_macros` | none | LaTeX macros for every formula, such as `"\\R" = "\\mathbb{R}"`. The highest `#1` to `#9` says how many arguments one has. |
 //! | `sitemap` | `true` | Write `sitemap.xml`. Without an absolute `base_url`, `true` given explicitly is a warning. |
 //!
 //! A theme is a directory of `theme.toml` (its `[settings]`, with their
@@ -152,7 +154,7 @@
 //! page, with its metadata), `html-search-entries` and
 //! `html-drawn-files`, and writing the host's `files` collection.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
@@ -242,9 +244,16 @@ pub fn plugin() -> Plugin {
                     ("theme_settings", Kind::Table),
                     ("overrides", Kind::String),
                     ("heading_anchors", Kind::Bool),
+                    ("math", Kind::String),
+                    ("math_macros", Kind::Table),
                     ("sitemap", Kind::Bool),
                 ],
             )?;
+            MathOutput::read(&loaded.settings).map_err(|e| {
+                let file = loaded.files.first().map(String::as_str);
+                let file = Path::new(&c.dir).join(file.unwrap_or_default());
+                format!("{}: {e}", file.display())
+            })?;
             // A theme directory's files count as settings files: the
             // host's cache keys cover them, and `lsdocs serve` restarts
             // the plugin (reloading the theme) when one changes.
@@ -493,7 +502,7 @@ impl Renderer for Html {
         let assets = ctx.entries(&HTML_ASSETS)?;
         let assets: Vec<HtmlAsset> = assets.iter().map(|a| a.value.clone()).collect();
         let version = ctx.entries(&VERSIONS)?.first().map(|e| e.value.clone());
-        let (html, lost) = render_checked(
+        let page = render_checked(
             prepared.env(),
             &params.document,
             &ctx.site(),
@@ -502,7 +511,7 @@ impl Renderer for Html {
         )?;
         let mut result = RenderResult {
             output: link_assets(
-                prepared.fonts.link(html, &params.document.source),
+                prepared.fonts.link(page.html, &params.document.source),
                 &params.document.source,
                 &assets,
             )
@@ -513,7 +522,17 @@ impl Renderer for Html {
         for file in ctx.drawn_files() {
             result.add(&DRAWN_FILES, file.clone())?;
         }
-        for kind in lost {
+        for (span, error) in page.formulas {
+            result.diagnostics.push(Diagnostic {
+                severity: Severity::Warning,
+                message: format!("formula not typeset: {error}"),
+                source: Some(params.document.source.clone()),
+                span,
+                code: Some("math".into()),
+                ..Diagnostic::default()
+            });
+        }
+        for kind in page.lost {
             result.diagnostics.push(Diagnostic {
                 severity: Severity::Warning,
                 message: format!(
@@ -538,12 +557,53 @@ impl Renderer for Html {
 pub struct Options {
     /// Add a `#` link to each heading, and each API item, that has an id.
     pub heading_anchors: bool,
+    /// How formulas are written.
+    pub math: MathOutput,
+}
+
+/// How formulas are written.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MathOutput {
+    /// As MathML, with the macros of the project.
+    Mathml(math::Macros),
+    /// As LaTeX between delimiters, for a script.
+    Source,
+}
+
+impl Default for MathOutput {
+    fn default() -> Self {
+        Self::Mathml(math::Macros::default())
+    }
+}
+
+impl MathOutput {
+    /// Reads `math` and `math_macros` from the plugin's settings.
+    fn read(settings: &Json) -> Result<Self, String> {
+        let mut given = Vec::new();
+        if let Some(Json::Object(table)) = settings.get("math_macros") {
+            for (name, body) in table {
+                let body = body
+                    .as_str()
+                    .ok_or_else(|| format!("math_macros: `{name}` must be a string"))?;
+                given.push((name.as_str(), body));
+            }
+        }
+        let macros = math::Macros::new(given).map_err(|e| format!("math_macros: {e}"))?;
+        match settings.get("math").and_then(|v| v.as_str()) {
+            None | Some("mathml") => Ok(Self::Mathml(macros)),
+            Some("source") => Ok(Self::Source),
+            Some(other) => Err(format!(
+                "`math` must be \"mathml\" or \"source\", not \"{other}\""
+            )),
+        }
+    }
 }
 
 impl Default for Options {
     fn default() -> Self {
         Self {
             heading_anchors: true,
+            math: MathOutput::default(),
         }
     }
 }
@@ -558,6 +618,7 @@ impl Options {
                 .get("heading_anchors")
                 .and_then(|v| v.as_bool())
                 .unwrap_or(defaults.heading_anchors),
+            math: MathOutput::read(value).unwrap_or(defaults.math),
         }
     }
 }
@@ -810,19 +871,19 @@ pub fn render_page_with(
     version: Option<&VersionsInfo>,
     options: &Options,
 ) -> Result<String, minijinja::Error> {
-    render_checked(env, doc, site, version, options).map(|(html, _)| html)
+    render_checked(env, doc, site, version, options).map(|page| page.html)
 }
 
-/// [`render_page_with`], and the kinds of the nodes of which nothing
-/// shows.
+/// [`render_page_with`], and what the author should know.
 fn render_checked(
     env: &Environment<'_>,
     doc: &Document,
     site: &SiteInfo,
     version: Option<&VersionsInfo>,
     options: &Options,
-) -> Result<(String, BTreeSet<String>), minijinja::Error> {
-    let (content, lost) = body::body_with(doc, options, env)?;
+) -> Result<body::Body, minijinja::Error> {
+    let mut body = body::body_with(doc, options, env)?;
+    let content = std::mem::take(&mut body.html);
     let depth = doc.source.matches('/').count();
     let root = "../".repeat(depth);
     // URLs are escaped here: minijinja would also escape every `/`.
@@ -847,7 +908,7 @@ fn render_checked(
             .filter(|page| page.is_object())
             .map(|page| Value::from(Serde(page)))
     };
-    let html = env.get_template(TEMPLATE_NAME)?.render(context! {
+    body.html = env.get_template(TEMPLATE_NAME)?.render(context! {
         content => Value::from_safe_string(content),
         page => context! {
             title => doc.title().unwrap_or_else(|| doc.source.clone()),
@@ -869,7 +930,7 @@ fn render_checked(
             version => version,
         },
     })?;
-    Ok((html, lost))
+    Ok(body)
 }
 
 /// Renders a page with the built-in default theme and default options.
@@ -2584,6 +2645,58 @@ mod tests {
         let error = render_nodes(&root, settings, nodes()).await.unwrap_err();
         assert!(error.to_string().contains("nodes/button.html"), "{error}");
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test]
+    async fn a_formula_that_is_not_understood_is_a_warning() {
+        let formula = Node::Math(lsdocs_plugin_sdk::doctree::Math {
+            value: "\\qty{1}".into(),
+            span: Some(lsdocs_plugin_sdk::doctree::Span::new(3, 9)),
+            ..Default::default()
+        });
+        let result = render_nodes(Path::new(""), serde_json::json!({}), vec![formula])
+            .await
+            .unwrap();
+        let [warning] = result.diagnostics.as_slice() else {
+            panic!("{:?}", result.diagnostics);
+        };
+        assert_eq!(
+            warning.message,
+            "formula not typeset: unknown command `\\qty`"
+        );
+        assert_eq!(warning.severity, Severity::Warning);
+        assert_eq!(warning.code.as_deref(), Some("math"));
+        assert_eq!(
+            warning.span.as_ref().map(|s| (s.start, s.end)),
+            Some((3, 9))
+        );
+        assert!(warning.source.is_some());
+    }
+
+    #[test]
+    fn settings_of_formulas() {
+        let read = |settings| MathOutput::read(&settings);
+        assert_eq!(read(serde_json::json!({})), Ok(MathOutput::default()));
+        assert_eq!(
+            read(serde_json::json!({"math": "source"})),
+            Ok(MathOutput::Source)
+        );
+        let wrong = |settings, error: &str| {
+            let read = read(settings).unwrap_err();
+            assert!(read.starts_with(error), "{read}");
+        };
+        wrong(
+            serde_json::json!({"math": "katex"}),
+            "`math` must be \"mathml\" or \"source\", not \"katex\"",
+        );
+        wrong(
+            serde_json::json!({"math_macros": {"R": "x"}}),
+            "math_macros: `R` is no name for a macro",
+        );
+        wrong(
+            serde_json::json!({"math_macros": {"\\R": 1}}),
+            "math_macros: `\\R` must be a string",
+        );
     }
 
     /// A node that shows nothing is a warning, once for each kind.
