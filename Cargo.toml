@@ -22,12 +22,8 @@ lsdocs-parser-markdown = { git = "https://github.com/lsdocs/lsdocs-markdown", br
 
 # Third-party crates.
 blake3 = { version = "1.8.7", default-features = false, features = ["std", "pure"] }
-fontsource_downloader = "0.5.0"
 insta = "1.49.0"
 minijinja = { version = "3.1.0", features = ["json", "serde"] }
-# Not used itself: the TLS of fontsource_downloader, with rustls' provider.
-reqwest = { version = "0.13.6", default-features = false, features = ["rustls-no-provider"] }
-rustls = { version = "0.23.49", default-features = false, features = ["ring", "std", "tls12"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 tokio = { version = "1.54.1", default-features = false }

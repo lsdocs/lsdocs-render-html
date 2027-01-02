@@ -7,18 +7,67 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use lsdocs_plugin_sdk::fonts::command::Preset;
+use lsdocs_plugin_sdk::fonts::{self as sdk, Fontsource, Invalid, Kind, Reference, in_css};
 use lsdocs_plugin_sdk::html::escape;
 use lsdocs_plugin_sdk::relative_path;
 
 use crate::assets::OutputFile;
 use crate::{Json, PLUGIN_CSS, Theme};
-use reference::Reference;
-use source::{Font, Fontsource};
+use source::Font;
 
-pub mod command;
-pub mod reference;
 pub mod source;
-pub mod stylesheet;
+
+/// What a setting says, with what to write into the settings of a site if it
+/// says nothing of use.
+fn parse(text: &str) -> Result<Reference, String> {
+    Reference::parse(text).map_err(|error| match error {
+        Invalid::Empty => format!("{error}: write `system` for the fonts of the reader's system"),
+        Invalid::Address(text) => format!(
+            "`{text}` is an address: a stylesheet of another site goes into `extra_css`, \
+             and the font's name here"
+        ),
+        error => error.to_string(),
+    })
+}
+
+/// Runs the command `fonts` for a site with this theme and the settings file
+/// `file`. Returns what to print and the exit code, or what went wrong.
+pub(crate) fn command(
+    args: &[String],
+    theme: &Theme,
+    file: &Path,
+    net: &dyn Fontsource,
+) -> Result<(String, i32), String> {
+    if theme.fonts.is_empty() && (args.is_empty() || args == ["update"]) {
+        let message = format!("The theme `{}` has no settings for fonts.\n", theme.name);
+        return Ok((message, 0));
+    }
+    let settings: Vec<(String, Preset)> = theme
+        .fonts
+        .iter()
+        .map(|name| {
+            let value = theme.settings.get(name).and_then(toml::Value::as_str);
+            let value = value.unwrap_or_default().to_owned();
+            let shipped = matches!(
+                Reference::parse(&value),
+                Ok(Reference::Fontsource { id, version: Some(version), .. })
+                    if source::is_shipped(theme, &id, &version)
+            );
+            (name.clone(), Preset::Setting { value, shipped })
+        })
+        .collect();
+    let fonts = sdk::command::Fonts {
+        output: "site",
+        settings: &settings,
+        table: Some("theme_settings"),
+        file,
+        kind: Kind::Variable,
+        parse: &parse,
+        net,
+    };
+    fonts.run(args)
+}
 
 /// The fonts in use.
 #[derive(Debug, Default)]
@@ -58,7 +107,7 @@ impl Fonts {
                     format!("theme `{}`: theme.toml: {setting}: {error}", theme.name)
                 }
             };
-            let reference = Reference::parse(value.as_str().unwrap_or_default()).map_err(error)?;
+            let reference = parse(value.as_str().unwrap_or_default()).map_err(error)?;
             let font = match found.iter().find(|(other, _)| *other == reference) {
                 Some((_, font)) => font.clone(),
                 None => {
@@ -139,32 +188,17 @@ pub(crate) fn watched(theme: &Theme, given: Option<&Json>, root: &Path) -> Vec<P
         .iter()
         .filter_map(setting)
         .filter_map(|text| Reference::parse(text).ok())
-        .flat_map(|reference| source::watched(&reference, root))
+        .flat_map(|reference| sdk::watched(&reference, root))
         .collect()
-}
-
-/// `name` for a text between double quotes in CSS, in a stylesheet, a
-/// `<style>` or a `style` attribute: nothing is left that HTML would escape.
-fn in_css(name: &str) -> String {
-    let mut out = String::new();
-    for c in name.chars() {
-        match c {
-            c if c.is_control() || "\"'\\<>&/".contains(c) => {
-                out.push_str(&format!("\\{:x} ", c as u32));
-            }
-            c => out.push(c),
-        }
-    }
-    out
 }
 
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
-    use super::source::Offline;
     use super::*;
     use crate::{Options, Prepared, link_assets, render_page, theme};
     use lsdocs_plugin_sdk::doctree::Document;
+    use lsdocs_plugin_sdk::fonts::{Failure, Offline};
     use lsdocs_plugin_sdk::protocol::SiteInfo;
     use serde_json::json;
 
@@ -356,15 +390,13 @@ mod tests {
         let html = page(&prepared);
         let text = r#"--lsd-font-text: "a\22 b\3c c\5c d", var("#;
         assert!(html.contains(text), "{html}");
-        assert_eq!(in_css("a\nb"), "a\\a b");
-        // Nothing is left that HTML would escape.
-        assert_eq!(in_css("&<>'\"/"), r"\26 \3c \3e \27 \22 \2f ");
     }
 
     #[test]
     fn a_bad_font_names_the_file_and_the_setting() {
         for (font, part) in [
-            ("", "it is empty"),
+            ("", "it is empty: write `system`"),
+            ("https://example.com/a.css", "goes into `extra_css`"),
             ("fonts/none.css", "none.css"),
             ("fontsource:Inter@6.0.3", "cannot download"),
         ] {
@@ -400,5 +432,52 @@ mod tests {
         assert_eq!(watched(&theme, None, &root), files);
         let given = json!({"text": "system"});
         assert!(watched(&theme, Some(&given), &root).is_empty());
+    }
+
+    /// Knows the newest version of one font.
+    struct Newest;
+    impl Fontsource for Newest {
+        fn whole_font(&self, _: &str, _: &str, _: Kind) -> Result<PathBuf, Failure> {
+            Err(Failure::Failed("no command downloads a font".into()))
+        }
+        fn newest(&self, family: &str, kind: Kind) -> Result<String, Failure> {
+            assert_eq!((family, kind), ("Inter", Kind::Variable));
+            Ok("6.10.0".into())
+        }
+    }
+
+    #[test]
+    fn the_command() {
+        let root = project("command");
+        let file = root.join("settings.toml");
+        write(
+            &file,
+            "theme_settings.font_text = \"fontsource:Inter@6.0.3\"",
+        );
+        let theme = theme::load("default", Path::new(""), None).unwrap();
+        let run = |args: &[&str], theme: &Theme| {
+            let args: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
+            command(&args, theme, &file, &Newest).unwrap()
+        };
+        let lines = "font_text  Inter 6.0.3          6.10.0 is out\n\
+                     font_code  Roboto Mono 6.0.1    shipped with the theme\n\
+                     font_math  STIX Two Math 6.0.0  shipped with the theme\n";
+        assert_eq!(run(&[], &theme), (lines.to_owned(), 0));
+        let (out, _) = run(&["update"], &theme);
+        assert!(out.ends_with(": Inter 6.0.3 -> 6.10.0\n"), "{out}");
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert_eq!(
+            text,
+            "theme_settings.font_text = \"fontsource:Inter@6.10.0\""
+        );
+
+        let plain = theme::load("plain", Path::new(""), None).unwrap();
+        for args in [&[][..], &["update"]] {
+            let (out, code) = run(args, &plain);
+            assert!(out.contains("`plain` has no") && code == 0, "{out}");
+        }
+        for theme in [&theme, &plain] {
+            assert!(run(&["--help"], theme).0.contains("the site's fonts"));
+        }
     }
 }
