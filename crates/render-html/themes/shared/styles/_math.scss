@@ -1,7 +1,8 @@
 // Formulas. One on lines of its own scrolls if it is too wide, and has its
 // number at the right.
 .lsd-math-display {
-  display: flex; align-items: center; margin: 0.5em 0;
+  // `safe`: what a script puts here in place of the LaTeX is centered too.
+  display: flex; align-items: center; justify-content: safe center; margin: 0.5em 0;
   // Within it, as what is scrolled is cut off: signs reach out of their boxes.
   padding: 0.5em 0;
   // A browser that scrolls one way would do so the other way too.
@@ -11,3 +12,14 @@
 .lsd-math-display > .lsd-math-source { margin: auto; }
 .lsd-math-number { flex: none; padding-left: 1em; }
 .lsd-math-source { white-space: pre-wrap; }
+// One in a line of text scrolls too on a narrow screen, and the page does
+// not. What is scrolled keeps its baseline in a flex box only. The padding is
+// room for signs that reach out, and takes no space of the line. Elsewhere
+// not: Firefox leaves a gap after brackets that could be larger.
+@media (max-width: 48em) {
+  .lsd-math-inline:has(> math) {
+    display: inline-flex; max-width: 100%; box-sizing: border-box;
+    padding: 0.5em 0; margin: -0.5em 0;
+    overflow: auto hidden;
+  }
+}

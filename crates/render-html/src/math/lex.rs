@@ -12,6 +12,8 @@ pub enum Token {
     Char(char),
     /// Any number of spaces. None follows a command that is a word.
     Space,
+    /// A blank line that starts a new row.
+    Blank,
     /// `#1` to `#9`, in a macro.
     Argument(usize),
 }
@@ -22,7 +24,7 @@ impl Token {
         match self {
             Self::Command(name) => format!("\\{name}"),
             Self::Char(c) => c.to_string(),
-            Self::Space => " ".into(),
+            Self::Space | Self::Blank => " ".into(),
             Self::Argument(n) => format!("#{n}"),
         }
     }
@@ -55,7 +57,7 @@ pub fn tokens(tex: &str, rows: bool) -> Vec<Token> {
                     }
                     if rows && depth == 0 && lines > 1 {
                         out.push(Token::Command(name));
-                        out.push(Token::Command("\\".into()));
+                        out.push(Token::Blank);
                         continue;
                     }
                 }
@@ -71,6 +73,11 @@ pub fn tokens(tex: &str, rows: bool) -> Vec<Token> {
                 while chars.next_if(|c| *c != '\n').is_some() {}
                 chars.next();
                 while chars.next_if(|c| matches!(c, ' ' | '\t')).is_some() {}
+                if chars.peek() == Some(&'\n') {
+                    while chars.next_if(|c| c.is_whitespace()).is_some() {}
+                    let row = rows && depth == 0;
+                    out.push(if row { Token::Blank } else { Token::Space });
+                }
             }
             c if c.is_whitespace() => {
                 let mut lines = usize::from(c == '\n');
@@ -78,12 +85,7 @@ pub fn tokens(tex: &str, rows: bool) -> Vec<Token> {
                     lines += usize::from(c == '\n');
                 }
                 let row = rows && depth == 0 && lines > 1;
-                let after_row = out.last() == Some(&Token::Command("\\".into()));
-                if row && !after_row {
-                    out.push(Token::Command("\\".into()));
-                } else {
-                    out.push(Token::Space);
-                }
+                out.push(if row { Token::Blank } else { Token::Space });
             }
             '#' => match chars.next_if(|c| matches!(c, '1'..='9')) {
                 Some(n) => out.push(Token::Argument(n as usize - '0' as usize)),
@@ -184,6 +186,68 @@ impl Tokens {
         }
     }
 
+    /// Whether the next token that is no space is `c`, as it is written.
+    pub fn at(&mut self, c: char) -> bool {
+        self.skip_spaces();
+        self.left.last() == Some(&Token::Char(c))
+    }
+
+    /// Puts braces around a macro that comes next: as an argument it is a
+    /// whole one, whatever it stands for.
+    pub fn macro_in_braces(&mut self) {
+        self.skip_spaces();
+        if let Some(Token::Command(name)) = self.left.last()
+            && self.macros.contains_key(name)
+        {
+            let at = self.left.len() - 1;
+            self.left.insert(at, Token::Char('}'));
+            self.left.push(Token::Char('{'));
+        }
+    }
+
+    /// Takes `[c]`, if that is next and `c` is one of `allowed`.
+    pub fn option(&mut self, allowed: &str) -> Option<char> {
+        self.skip_spaces();
+        let [.., Token::Char(']'), Token::Char(c), Token::Char('[')] = self.left.as_slice() else {
+            return None;
+        };
+        let c = *c;
+        if !allowed.contains(c) {
+            return None;
+        }
+        self.left.truncate(self.left.len() - 3);
+        Some(c)
+    }
+
+    /// Takes `[text]`, if that is next, `text` is short, and `read` can read
+    /// it.
+    pub fn option_as<T>(&mut self, read: impl FnOnce(&str) -> Option<T>) -> Option<T> {
+        if self.left.last() != Some(&Token::Char('[')) {
+            return None;
+        }
+        let mut text = String::new();
+        for (at, token) in self.left.iter().rev().skip(1).take(40).enumerate() {
+            if *token == Token::Char(']') {
+                let found = read(&text)?;
+                self.left.truncate(self.left.len() - at - 2);
+                return Some(found);
+            }
+            text.push_str(&token.text());
+        }
+        None
+    }
+
+    /// Takes `word`, if it is next.
+    pub fn word(&mut self, word: &str) -> bool {
+        self.skip_spaces();
+        let next = self.left.iter().rev().take(word.len());
+        let is = next.eq(word.chars().map(Token::Char).collect::<Vec<_>>().iter());
+        if is {
+            self.left.truncate(self.left.len() - word.len());
+        }
+        is
+    }
+
     /// Puts `token` back.
     pub fn back(&mut self, token: Token) {
         self.left.push(token);
@@ -238,7 +302,7 @@ impl Tokens {
         self.skip_spaces();
         match self.left.pop() {
             Some(Token::Char('{')) => self.until('}', name),
-            None | Some(Token::Char('}')) => Err(missing(name)),
+            None | Some(Token::Char('}') | Token::Blank) => Err(missing(name)),
             Some(token) => Ok(vec![token]),
         }
     }

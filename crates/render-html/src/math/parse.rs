@@ -32,8 +32,9 @@ pub fn formula(
         depth: 0,
         tags: Vec::new(),
         bracket: false,
+        color: None,
     };
-    let table = parser.rows(None)?;
+    let table = parser.rows(None, true)?;
     let one = table.rows.len() == 1 && table.rows[0].cells.len() == 1;
     let mut rows = table.rows;
     // The one number of several rows is the formula's.
@@ -250,10 +251,26 @@ impl Table {
                 out.push_str(&format!("<mtd{span} style=\"{style}\">{content}</mtd>"));
                 x = end;
             }
-            if let Some(tag) = &row.tag {
-                for _ in x..count {
-                    out.push_str("<mtd></mtd>");
+            let below = last && self.line_below;
+            if x < count && (row.tag.is_some() || row.line || below) {
+                let span = match count - x {
+                    1 => String::new(),
+                    span => format!(" columnspan=\"{span}\""),
+                };
+                let mut lines = Vec::new();
+                for (is, name) in [(row.line, "top"), (below, "bottom")] {
+                    if is {
+                        lines.push(format!("border-{name}:.05em solid"));
+                    }
                 }
+                let style = if lines.is_empty() {
+                    String::new()
+                } else {
+                    format!(" style=\"{}\"", lines.join(";"))
+                };
+                out.push_str(&format!("<mtd{span}{style}></mtd>"));
+            }
+            if let Some(tag) = &row.tag {
                 out.push_str(&format!(
                     "<mtd style=\"text-align:right;text-align:-webkit-right;padding:0 0 0 2em\"><mtext>{tag}</mtext></mtd>"
                 ));
@@ -285,6 +302,8 @@ struct Parser {
     tags: Vec<String>,
     /// Whether a `]` ends the list.
     bracket: bool,
+    /// What `\color` set for the rest of the group.
+    color: Option<String>,
 }
 
 type Parsed<T> = Result<T, String>;
@@ -348,7 +367,7 @@ impl Parser {
     /// Whether a list ends before `token`.
     fn ends(&self, token: &Token) -> bool {
         match token {
-            Token::Char('}' | '&' | '$') => true,
+            Token::Char('}' | '&' | '$') | Token::Blank => true,
             Token::Char(']') => self.bracket,
             Token::Command(name) => matches!(
                 name.as_str(),
@@ -361,35 +380,57 @@ impl Parser {
     /// The pieces up to what ends the list, which stays. Changes of style
     /// and alphabet end with it.
     fn items(&mut self, after: Option<Class>) -> Parsed<Vec<Item>> {
-        let (style, font) = (self.style, self.font);
+        let (style, font, color) = (self.style, self.font, self.color.take());
         let items = self.deeper(|parser| parser.list(after));
-        (self.style, self.font) = (style, font);
+        (self.style, self.font, self.color) = (style, font, color);
         items
     }
 
+    /// The pieces of a group, which may be a fraction with `\over`.
     fn list(&mut self, after: Option<Class>) -> Parsed<Vec<Item>> {
+        let style = self.style;
+        let above = self.run(after)?;
+        let Some((line, fence)) = self.infix()? else {
+            return Ok(above);
+        };
+        // An alphabet and a color go on below the line, a style does not.
+        self.style = style;
+        let above = self.group(&above);
+        let color = self.color.clone();
+        let below = self.deeper(|parser| parser.run(None))?;
+        if self.infix()?.is_some() {
+            return Err("two of `\\over` and the like in one group".into());
+        }
+        self.style = style;
+        let mut below = self.group(&below);
+        if let Some(color) = color {
+            below = format!("<mrow style=\"color:{color}\">{below}</mrow>");
+        }
+        let line = if line { "" } else { " linethickness=\"0\"" };
+        Ok(vec![fraction(&above, &below, line, fence)])
+    }
+
+    /// The pieces up to what ends the list, or to an `\over`.
+    fn run(&mut self, after: Option<Class>) -> Parsed<Vec<Item>> {
         let mut items: Vec<Item> = Vec::new();
+        // The class of the last piece that is no space.
+        let mut before = after;
         while let Some(token) = self.peek()? {
-            if self.ends(&token) {
+            if self.ends(&token) || infix_of(&token).is_some() {
                 break;
             }
             self.tokens.raw();
-            if let Token::Command(name) = &token {
-                let last = items.iter().rev();
-                let last = last
-                    .map(|item| (&item.shape, item.class))
-                    .find(|(shape, _)| !matches!(shape, Shape::Space(_)));
-                let before = last.map(|(_, class)| class).or(after);
-                if let Some(rest) = self.switch(name, before)? {
-                    items.extend(rest);
-                    break;
-                }
-                if let Some(fraction) = self.infix(name, &items)? {
-                    return Ok(vec![fraction]);
-                }
+            if let Token::Command(name) = &token
+                && let Some(rest) = self.switch(name, before)?
+            {
+                items.extend(rest);
+                break;
             }
             if let Some(item) = self.item(token)? {
                 let item = self.scripts(item)?;
+                if !matches!(item.shape, Shape::Space(_)) {
+                    before = Some(item.class);
+                }
                 items.push(item);
             }
         }
@@ -409,7 +450,7 @@ impl Parser {
         };
         if font != Font::Default {
             self.font = font;
-            return self.deeper(|parser| parser.list(after)).map(Some);
+            return self.deeper(|parser| parser.run(after)).map(Some);
         }
         let style = match name {
             "displaystyle" => Some((Style::Display, "true", 0)),
@@ -420,20 +461,21 @@ impl Parser {
         };
         let (start, end) = if let Some((style, display, level)) = style {
             if self.style == style && style != Style::Script {
-                return self.deeper(|parser| parser.list(after)).map(Some);
+                return self.deeper(|parser| parser.run(after)).map(Some);
             }
             self.style = style;
             let start = format!("<mstyle displaystyle=\"{display}\" scriptlevel=\"{level}\">");
             (start, "</mstyle>")
         } else if name == "color" {
             let color = self.color(name)?;
+            self.color = Some(color.clone());
             (format!("<mrow style=\"color:{color}\">"), "</mrow>")
         } else if let Some(size) = text_size(name) {
             (format!("<mrow style=\"font-size:{size}\">"), "</mrow>")
         } else {
             return Ok(None);
         };
-        let items = self.deeper(|parser| parser.list(after))?;
+        let items = self.deeper(|parser| parser.run(after))?;
         let place = Place {
             after,
             ..self.place()
@@ -446,23 +488,13 @@ impl Parser {
         )]))
     }
 
-    /// `\over` and the like, which have what is before them above them.
-    fn infix(&mut self, name: &str, above: &[Item]) -> Parsed<Option<Item>> {
-        let (line, fence) = match name {
-            "over" => (true, None),
-            "atop" => (false, None),
-            "choose" => (false, Some(("(", ")"))),
-            _ => return Ok(None),
-        };
-        let above = self.group(above);
-        let below = self.deeper(|parser| parser.list(None))?;
-        let below = self.group(&below);
-        Ok(Some(fraction(
-            &above,
-            &below,
-            if line { "" } else { " linethickness=\"0\"" },
-            fence,
-        )))
+    /// Takes an `\over` or the like, which has what is before it above.
+    fn infix(&mut self) -> Parsed<Option<Infix>> {
+        let found = self.peek()?.as_ref().and_then(infix_of);
+        if found.is_some() {
+            self.tokens.raw();
+        }
+        Ok(found)
     }
 
     /// The scripts after `item`, and it with them.
@@ -474,7 +506,7 @@ impl Parser {
         let mut primes = 0usize;
         let mut limits = item.limits;
         // `\limits` where the style would not put them there.
-        let mut forced = false;
+        let mut forced = item.always;
         loop {
             match self.peek()? {
                 Some(Token::Char('_')) => {
@@ -537,7 +569,7 @@ impl Parser {
         let around = limits && (forced || self.style == Style::Display);
         let mut base = item.element();
         if forced && self.style != Style::Display {
-            base = base.replacen("<mo", "<mo movablelimits=\"false\"", 1);
+            base = fixed(base);
         }
         let name = match (around, below.is_some(), above.is_some()) {
             (true, true, true) => "munderover",
@@ -564,19 +596,15 @@ impl Parser {
         if empty {
             return Err(lacks(()));
         }
-        let font = self.font;
-        // The alphabet of a word is not that of its script only if the
-        // script is a group of its own, which keeps it too.
-        self.lettered(font, |parser| {
-            parser.styled(Style::Script, |parser| {
-                let items = parser.argument_items(sign)?;
-                Ok(parser.group(&items))
-            })
+        self.styled(Style::Script, |parser| {
+            let items = parser.argument_items(sign)?;
+            Ok(parser.group(&items))
         })
     }
 
     /// An argument of `\name`, as pieces.
     fn argument_items(&mut self, name: &str) -> Parsed<Vec<Item>> {
+        self.tokens.macro_in_braces();
         let Some(token) = self.peek()? else {
             return Err(missing(name));
         };
@@ -630,6 +658,7 @@ impl Parser {
     fn stray(&self, token: &Token) -> String {
         match token {
             Token::Char('}') => "a `}` without its `{`".into(),
+            Token::Blank => "a blank line".into(),
             Token::Char('&') => "`&` outside of a table".into(),
             Token::Char('$') => "`$` inside of a formula".into(),
             Token::Command(name) if name == "right" => "`\\right` without its `\\left`".into(),
@@ -642,7 +671,7 @@ impl Parser {
     /// The piece that `token` starts. `None`: it has no look.
     fn item(&mut self, token: Token) -> Parsed<Option<Item>> {
         Ok(Some(match token {
-            Token::Space => return Ok(None),
+            Token::Space | Token::Blank => return Ok(None),
             Token::Argument(n) => return Err(format!("`#{n}` outside of a macro")),
             Token::Command(name) => return self.named(&name),
             Token::Char(c) => match c {
@@ -681,7 +710,8 @@ impl Parser {
                 }
                 '~' => Item::space(space("0.3333em")),
                 '+' => Item::sign(Class::Bin, "+"),
-                '-' => Item::sign(Class::Bin, "\u{2212}"),
+                '-' | '\u{2212}' => Item::sign(Class::Bin, "\u{2212}"),
+                '\u{b7}' => Item::sign(Class::Bin, "\u{22c5}"),
                 '*' => Item::sign(Class::Bin, "\u{2217}"),
                 '=' | '<' | '>' | ':' => Item::sign(Class::Rel, c),
                 '(' | '[' => Item::sign(Class::Open, c),
@@ -798,6 +828,7 @@ impl Parser {
             };
             return Ok(Some(Item {
                 limits,
+                always: limits,
                 ..Item::new(if limits { Class::Op } else { Class::Ord }, element)
             }));
         }
@@ -877,7 +908,7 @@ impl Parser {
                 self.fraction(name, own, &line, fence).map(Some)
             }
             "sqrt" => {
-                let index = if self.peek()? == Some(Token::Char('[')) {
+                let index = if self.tokens.at('[') {
                     self.tokens.raw();
                     let bracket = std::mem::replace(&mut self.bracket, true);
                     let items = self.styled(Style::Script, |parser| parser.items(None));
@@ -921,7 +952,7 @@ impl Parser {
                     [item] => item.class,
                     _ => Class::Ord,
                 };
-                let base = self.group(&items);
+                let base = fixed(self.group(&items));
                 let element = if name == "underset" {
                     "munder"
                 } else {
@@ -933,11 +964,16 @@ impl Parser {
                 )))
             }
             "substack" => {
-                if self.peek()? != Some(Token::Char('{')) {
+                self.tokens.macro_in_braces();
+                if !self.tokens.at('{') {
                     return Err(missing(name));
                 }
                 self.tokens.raw();
-                let table = self.rows(Some("}"))?;
+                let tags = std::mem::take(&mut self.tags);
+                let bracket = std::mem::replace(&mut self.bracket, false);
+                let table = self.rows(Some("}"), false);
+                (self.tags, self.bracket) = (tags, bracket);
+                let table = table?;
                 let look = Look {
                     row: 0.0,
                     ..Look::matrix(Columns::All('c'))
@@ -956,8 +992,14 @@ impl Parser {
                 } else {
                     text_element(self.text(name, Font::Default)?)
                 };
+                // Within a line, limits stay below and above in a box.
+                let display = match self.style {
+                    Style::Display => "",
+                    _ if name == "fbox" => "",
+                    _ => " displaystyle=\"true\"",
+                };
                 ord(format!(
-                    "<mrow style=\"border:.05em solid;padding:.3em\">{of}</mrow>"
+                    "<mrow{display} style=\"border:.05em solid;padding:.3em\">{of}</mrow>"
                 ))
             }
             "cancel" | "bcancel" | "xcancel" => {
@@ -996,8 +1038,13 @@ impl Parser {
                     .into(),
             ),
             "smash" => {
+                let without = match self.tokens.option("tb") {
+                    Some('t') => "height=\"0\"",
+                    Some(_) => "depth=\"0\"",
+                    None => "height=\"0\" depth=\"0\"",
+                };
                 let of = self.argument(name)?;
-                ord(format!("<mpadded height=\"0\" depth=\"0\">{of}</mpadded>"))
+                ord(format!("<mpadded {without}>{of}</mpadded>"))
             }
             "ensuremath" => {
                 let of = self.argument(name)?;
@@ -1010,17 +1057,36 @@ impl Parser {
             }
             "kern" | "mkern" | "hskip" | "mskip" => {
                 let width = self.bare_length(name)?;
+                // How much it may stretch and shrink, which it does not.
+                for word in ["plus", "minus"] {
+                    if name.ends_with("skip") && self.tokens.word(word) {
+                        self.bare_length(name)?;
+                    }
+                }
                 Ok(Some(space_of(width)))
             }
             "rule" => {
-                self.tokens.optional()?;
+                let raised = match self.tokens.optional()? {
+                    Some(raised) => length(&raised.iter().map(Token::text).collect::<String>())?,
+                    None => 0.0,
+                };
                 let width = length(&self.raw(name)?)?;
                 let height = length(&self.raw(name)?)?;
-                ord(format!(
+                let rule = format!(
                     "<mspace width=\"{}\" height=\"{}\" style=\"background:currentcolor\"/>",
                     em(width),
                     em(height)
-                ))
+                );
+                ord(if raised == 0.0 {
+                    rule
+                } else {
+                    format!(
+                        "<mpadded voffset=\"{}\" height=\"{}\" depth=\"{}\">{rule}</mpadded>",
+                        em(raised),
+                        em((height + raised).max(0.0)),
+                        em((-raised).max(0.0))
+                    )
+                })
             }
             "tag" => {
                 let bare = self.tokens.raw_if('*');
@@ -1040,13 +1106,18 @@ impl Parser {
             }
             "limits" | "nolimits" => Err(format!("`\\{name}` after what has no limits")),
             "hline" => Err("`\\hline` that is not at the start of a row".into()),
+            "rm" | "it" | "mit" | "bf" | "cal" | "sf" | "tt" | "displaystyle" | "textstyle"
+            | "scriptstyle" | "scriptscriptstyle" | "color" | "over" | "atop" | "choose" => Err(
+                format!("`\\{name}` as an argument: put it in braces, with what it is for"),
+            ),
             name => Err(format!("unknown command `\\{name}`")),
         }
     }
 
     /// The name of an operator: letters, hyphens and spaces.
     fn operator(&mut self, name: &str) -> Parsed<String> {
-        if self.peek()? != Some(Token::Char('{')) {
+        self.tokens.macro_in_braces();
+        if !self.tokens.at('{') {
             return self.argument(name);
         }
         self.tokens.raw();
@@ -1124,7 +1195,12 @@ impl Parser {
                 Some(Token::Command(name)) if name == "right" => break,
                 Some(token) => {
                     return Err(match self.stray(&token) {
-                        stray if matches!(token, Token::Char('&') | Token::Command(_)) => {
+                        stray
+                            if matches!(
+                                token,
+                                Token::Char('&') | Token::Command(_) | Token::Blank
+                            ) =>
+                        {
                             format!("{stray} between `\\left` and `\\right`")
                         }
                         _ => "`\\left` without its `\\right`".into(),
@@ -1194,7 +1270,7 @@ impl Parser {
             let side = space("0.5em");
             format!("<mrow>{side}{text}{side}</mrow>")
         };
-        let below = if self.peek()? == Some(Token::Char('[')) {
+        let below = if self.tokens.at('[') {
             self.tokens.raw();
             let bracket = std::mem::replace(&mut self.bracket, true);
             let items = self.styled(Style::Script, |parser| parser.items(None));
@@ -1240,9 +1316,14 @@ impl Parser {
         };
         match model.as_deref() {
             None => {
-                let name = text.strip_prefix('#').unwrap_or(&text);
-                let plain = !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric());
-                plain.then(|| text.clone()).ok_or_else(wrong)
+                let name = text.to_ascii_lowercase();
+                let known = match name.strip_prefix('#') {
+                    Some(hex) => {
+                        matches!(hex.len(), 3 | 6) && hex.chars().all(|c| c.is_ascii_hexdigit())
+                    }
+                    None => symbols::COLORS.contains(&name.as_str()),
+                };
+                known.then_some(name).ok_or_else(wrong)
             }
             Some("HTML") => {
                 let hex = text.len() == 6 && text.chars().all(|c| c.is_ascii_hexdigit());
@@ -1325,6 +1406,13 @@ impl Parser {
             }
         }
         let body = self.tokens.argument(how)?;
+        for token in &body {
+            if let Token::Argument(n) = token
+                && *n > found.arguments
+            {
+                return Err(format!("the macro `\\{name}` has no argument `#{n}`"));
+            }
+        }
         if how == "DeclareMathOperator" {
             found.body.push(Token::Command("operatorname".into()));
             if star {
@@ -1344,7 +1432,7 @@ impl Parser {
 
     /// The text that `\name` takes.
     fn text(&mut self, name: &str, font: Font) -> Parsed<Vec<Piece>> {
-        self.tokens.skip_spaces();
+        self.tokens.macro_in_braces();
         match self.tokens.next()? {
             Some(Token::Char('{')) => {}
             Some(Token::Char(c)) if c != '}' && c != '$' => {
@@ -1388,7 +1476,7 @@ impl Parser {
                 Token::Char('~') => text.push('\u{a0}'),
                 Token::Char(c) if c.is_control() => return Err("a control character".into()),
                 Token::Char(c) => text.push(c),
-                Token::Space => text.push(' '),
+                Token::Space | Token::Blank => text.push(' '),
                 Token::Argument(n) => return Err(format!("`#{n}` outside of a macro")),
                 Token::Command(command) => match command.as_str() {
                     "(" => {
@@ -1459,6 +1547,27 @@ impl Parser {
     fn environment(&mut self) -> Parsed<Item> {
         let full = self.raw("begin")?;
         let name = full.strip_suffix('*').unwrap_or(&full);
+        let unknown = || format!("unknown environment `{full}`");
+        let matrix = matches!(
+            name,
+            "matrix" | "pmatrix" | "bmatrix" | "Bmatrix" | "vmatrix" | "Vmatrix"
+        );
+        let star = name != full;
+        let may_have_star = matrix
+            || matches!(
+                name,
+                "align"
+                    | "flalign"
+                    | "alignat"
+                    | "xalignat"
+                    | "gather"
+                    | "multline"
+                    | "eqnarray"
+                    | "equation"
+            );
+        if star && !may_have_star {
+            return Err(unknown());
+        }
         let fences = match name {
             "pmatrix" => Some(("(", ")")),
             "bmatrix" => Some(("[", "]")),
@@ -1470,13 +1579,9 @@ impl Parser {
             _ => None,
         };
         let look = match name {
-            "matrix" | "pmatrix" | "bmatrix" | "Bmatrix" | "vmatrix" | "Vmatrix" => {
-                let side = match self.tokens.optional()?.as_deref() {
-                    Some([Token::Char(side @ ('l' | 'c' | 'r'))]) => *side,
-                    None => 'c',
-                    Some(_) => return Err(format!("`{full}` takes `[l]`, `[c]` or `[r]`")),
-                };
-                Look::matrix(Columns::All(side))
+            _ if matrix => {
+                let side = star.then(|| self.tokens.option("lcr")).flatten();
+                Look::matrix(Columns::All(side.unwrap_or('c')))
             }
             "smallmatrix" => Look {
                 column: 0.6,
@@ -1485,7 +1590,7 @@ impl Parser {
                 ..Look::matrix(Columns::All('c'))
             },
             "array" | "subarray" => {
-                self.tokens.optional()?;
+                self.tokens.option("tbc");
                 let (sides, lines) = columns(&self.raw("begin{array}")?)?;
                 let row = if name == "array" { 0.2 } else { 0.0 };
                 Look {
@@ -1499,11 +1604,15 @@ impl Parser {
                 ..Look::matrix(Columns::All('l'))
             },
             "aligned" | "align" | "split" | "flalign" => {
-                self.tokens.optional()?;
+                if name == "aligned" {
+                    self.tokens.option("tbc");
+                }
                 Look::aligned(Columns::Pairs)
             }
             "alignat" | "alignedat" | "xalignat" => {
-                self.tokens.optional()?;
+                if name == "alignedat" {
+                    self.tokens.option("tbc");
+                }
                 self.raw("begin{alignat}")?;
                 Look {
                     column: 0.0,
@@ -1511,7 +1620,9 @@ impl Parser {
                 }
             }
             "gather" | "gathered" => {
-                self.tokens.optional()?;
+                if name == "gathered" {
+                    self.tokens.option("tbc");
+                }
                 Look::aligned(Columns::All('c'))
             }
             "multline" | "multlined" => Look::aligned(Columns::Spread),
@@ -1524,7 +1635,7 @@ impl Parser {
                 self.end(&full)?;
                 return Ok(Item::new(Class::Ord, self.group(&items)));
             }
-            _ => return Err(format!("unknown environment `{full}`")),
+            _ => return Err(unknown()),
         };
         let style = match (look.display, look.small) {
             (true, _) => Style::Display,
@@ -1534,7 +1645,9 @@ impl Parser {
         let tags = std::mem::take(&mut self.tags);
         let bracket = std::mem::replace(&mut self.bracket, false);
         let font = std::mem::replace(&mut self.font, Font::Default);
-        let table = self.styled(style, |parser| parser.rows(Some(&full)));
+        let table = self.styled(style, |parser| {
+            parser.rows(Some(&full), look.columns == Columns::Pairs)
+        });
         (self.tags, self.bracket, self.font) = (tags, bracket, font);
         let table = table?;
         if name == "multline" && table.rows.iter().any(|row| row.cells.len() > 1) {
@@ -1576,8 +1689,9 @@ impl Parser {
     }
 
     /// The rows of a table up to the `\end` of the environment `name`, the
-    /// brace `}`, or the end of the formula.
-    fn rows(&mut self, name: Option<&str>) -> Parsed<Table> {
+    /// brace `}`, or the end of the formula. `pairs`: a second column goes on
+    /// with what is in the first.
+    fn rows(&mut self, name: Option<&str>, pairs: bool) -> Parsed<Table> {
         let mut table = Table::default();
         loop {
             let mut row = Row::default();
@@ -1585,7 +1699,7 @@ impl Parser {
                 row.line = true;
             }
             loop {
-                let after = (row.cells.len() % 2 == 1).then_some(Class::Ord);
+                let after = (pairs && row.cells.len() % 2 == 1).then_some(Class::Ord);
                 let cell = match self.dots_for()? {
                     Some(cell) => cell,
                     None => Cell {
@@ -1609,6 +1723,14 @@ impl Parser {
                 row.gap = self.row_gap()?;
             }
             let empty = row.tag.is_none() && row.cells.len() == 1 && row.cells[0].items.is_empty();
+            if self.peek()? == Some(Token::Blank) && !newline {
+                self.tokens.raw();
+                // After a `\\`, or only definitions, it starts no other row.
+                if !empty {
+                    table.rows.push(row);
+                }
+                continue;
+            }
             if newline {
                 table.rows.push(row);
                 continue;
@@ -1656,25 +1778,8 @@ impl Parser {
     /// start of the next row.
     fn row_gap(&mut self) -> Parsed<f32> {
         self.tokens.raw_if('*');
-        if !self.tokens.raw_if('[') {
-            return Ok(0.0);
-        }
-        self.tokens.back(Token::Char('['));
-        let Ok(Some(tokens)) = self.tokens.optional() else {
-            return Err("`[` without its `]`".into());
-        };
-        let text: String = tokens.iter().map(Token::text).collect();
-        match length(&text) {
-            Ok(gap) => Ok(gap.max(0.0)),
-            Err(_) => {
-                self.tokens.back(Token::Char(']'));
-                for token in tokens.into_iter().rev() {
-                    self.tokens.back(token);
-                }
-                self.tokens.back(Token::Char('['));
-                Ok(0.0)
-            }
-        }
+        let gap = self.tokens.option_as(|text| length(text).ok());
+        Ok(gap.unwrap_or(0.0).max(0.0))
     }
 }
 
@@ -1693,6 +1798,30 @@ fn fenced(content: &str, left: &str, right: &str) -> String {
         fence(left, "prefix"),
         fence(right, "postfix")
     )
+}
+
+/// Whether a fraction has its line, and its brackets.
+type Infix = (bool, Option<(&'static str, &'static str)>);
+
+fn infix_of(token: &Token) -> Option<Infix> {
+    let Token::Command(name) = token else {
+        return None;
+    };
+    match name.as_str() {
+        "over" => Some((true, None)),
+        "atop" => Some((false, None)),
+        "choose" => Some((false, Some(("(", ")")))),
+        _ => None,
+    }
+}
+
+/// A large operator whose limits stay below and above it. Others as they
+/// are.
+fn fixed(element: String) -> String {
+    match element.strip_prefix("<mo largeop") {
+        Some(rest) => format!("<mo movablelimits=\"false\" largeop{rest}"),
+        None => element,
+    }
 }
 
 fn fraction(above: &str, below: &str, line: &str, fence: Option<(&str, &str)>) -> Item {

@@ -473,6 +473,236 @@ fn unknown() {
     ]);
 }
 
+/// Two ways to write the same formula.
+fn same(cases: &[(&str, &str)]) {
+    for (tex, other) in cases {
+        for display in [true, false] {
+            let other = content(other, display);
+            assert!(other.is_ok(), "{other:?}");
+            assert_eq!(content(tex, display), other, "{tex}");
+        }
+    }
+}
+
+/// An environment takes only the options that it has: else a bracket is
+/// what the formula begins with.
+#[test]
+fn brackets_at_the_start_of_an_environment() {
+    for name in [
+        "align", "aligned", "split", "gather", "gathered", "matrix", "pmatrix", "multline",
+    ] {
+        for inner in ["[x] = 1", "[A, B] = 1"] {
+            let tex = format!("\\begin{{{name}}} {inner} \\end{{{name}}}");
+            let mathml = content(&tex, true).unwrap();
+            assert!(mathml.contains(">[</mo>"), "{tex}: {mathml}");
+        }
+    }
+    let bmatrix = content("\\begin{bmatrix} [c] & d \\end{bmatrix}", true).unwrap();
+    assert!(bmatrix.contains("<mi>c</mi>"), "{bmatrix}");
+    same(&[
+        (
+            "\\begin{aligned}[t] a \\end{aligned}",
+            "\\begin{aligned} a \\end{aligned}",
+        ),
+        (
+            "\\begin{matrix*}[c] a \\end{matrix*}",
+            "\\begin{matrix} a \\end{matrix}",
+        ),
+    ]);
+    errors(&[
+        (
+            "\\begin{cases*} 1 & if $x$ \\end{cases*}",
+            "unknown environment `cases*`",
+        ),
+        (
+            "\\begin{aligned*} 1 \\end{aligned*}",
+            "unknown environment `aligned*`",
+        ),
+    ]);
+}
+
+/// A macro without braces is a whole argument, but not for a script, as in
+/// TeX.
+#[test]
+fn macros_as_arguments() {
+    let dx = "\\def\\dx{dx}\\def\\dy{dy}";
+    for (tex, other) in [
+        ("\\frac\\dy\\dx", "\\frac{dy}{dx}"),
+        ("\\sqrt\\dx", "\\sqrt{dx}"),
+        ("\\binom\\dx 2", "\\binom{dx}{2}"),
+        ("\\hat\\dx", "\\hat{dx}"),
+        ("\\mathbf\\dx", "\\mathbf{dx}"),
+        ("\\text\\dx", "\\text{dx}"),
+        ("\\operatorname\\dx", "\\operatorname{dx}"),
+        ("x^\\dx", "x^dx"),
+    ] {
+        same(&[(&format!("{dx}{tex}"), other)]);
+    }
+    errors(&[
+        (
+            "\\newcommand{\\x}[1]{#1 + #2}\\x a",
+            "the macro `\\x` has no argument `#2`",
+        ),
+        (
+            "\\def\\x{a #1}\\x b",
+            "the macro `\\x` has no argument `#1`",
+        ),
+        (
+            "\\DeclareMathOperator{\\x}{#1 a}",
+            "the macro `\\x` has no argument `#1`",
+        ),
+    ]);
+}
+
+/// All that is before `\over` in the group is above the line.
+#[test]
+fn over_after_a_switch() {
+    same(&[
+        (
+            "{a {\\bf b} \\over {\\bf c}}",
+            "\\frac{a \\mathbf b}{\\mathbf c}",
+        ),
+        ("{a \\bf b \\over c}", "{a {\\bf b} \\over {\\bf c}}"),
+        ("{x \\rm d \\over y}", "{x {\\rm d} \\over {\\rm y}}"),
+        (
+            "{a \\color{red} b \\over c}",
+            "{a {\\color{red} b} \\over {\\color{red} c}}",
+        ),
+        (
+            "{x \\scriptstyle y \\over z}",
+            "{x {\\scriptstyle y} \\over z}",
+        ),
+    ]);
+    errors(&[
+        (
+            "a \\over b \\over c",
+            "two of `\\over` and the like in one group",
+        ),
+        (
+            "a \\over \\bf b \\choose c",
+            "two of `\\over` and the like in one group",
+        ),
+    ]);
+}
+
+#[test]
+fn places_of_scripts() {
+    for display in [true, false] {
+        for (tex, start) in [
+            ("\\underbrace{a+b}_{n}", "<munder><munder accentunder"),
+            ("\\overbrace{x}\\limits^n", "<mover><mover accent"),
+            ("\\mathop{\\overline{x}}\\limits_i", "<munder><mover accent"),
+            ("\\hat{x}\\limits_i", "<munder><mover accent"),
+        ] {
+            let mathml = content(tex, display).unwrap();
+            assert!(mathml.starts_with(start), "{tex}: {mathml}");
+            assert!(!mathml.contains("movablelimits"), "{mathml}");
+        }
+    }
+    let under = content("\\underset{i}{\\sum}", false).unwrap();
+    assert!(
+        under.starts_with("<munder><mo movablelimits=\"false\""),
+        "{under}"
+    );
+    let boxed = content("\\boxed{\\sum_i x}", false).unwrap();
+    assert!(
+        boxed.contains(" displaystyle=\"true\"") && boxed.contains("<munder>"),
+        "{boxed}"
+    );
+}
+
+#[test]
+fn numbers_and_stacks() {
+    let formula = convert(
+        "\\tag{1} \\sum_{\\substack{i \\\\ j}} x",
+        true,
+        &Macros::default(),
+    );
+    let formula = formula.unwrap();
+    assert_eq!(formula.tag.as_deref(), Some("(1)"));
+    assert!(!formula.mathml.contains("(1)"), "{}", formula.mathml);
+    content("\\xrightarrow[\\substack{[0,1] \\\\ b}]{x}", true).unwrap();
+}
+
+/// What was left out without a word.
+#[test]
+fn details() {
+    inline(&[
+        ("\\smash[b]{x}", "<mpadded depth=\"0\"><mi>x</mi></mpadded>"),
+        (
+            "\\hskip 1em plus 1em minus 2pt x",
+            "<mrow><mspace width=\"1em\"/><mi>x</mi></mrow>",
+        ),
+        (
+            "a \u{2212} b",
+            "<mrow><mi>a</mi><mo>\u{2212}</mo><mi>b</mi></mrow>",
+        ),
+    ]);
+    same(&[
+        ("a\u{b7}b", "a \\cdot b"),
+        ("\\color{Red} x", "\\color{red} x"),
+    ]);
+    let rule = content("\\rule[1em]{2em}{1em}", false).unwrap();
+    assert!(rule.contains("voffset=\"1em\""), "{rule}");
+    // A sign in a cell of its own, and not a difference.
+    let cell = content("\\begin{matrix}1 & \\color{red}-1\\end{matrix}", true).unwrap();
+    assert!(
+        cell.contains("lspace=\"0\" rspace=\"0\">\u{2212}"),
+        "{cell}"
+    );
+    // A line above a row goes on over the cells that it does not have.
+    let array = "\\begin{array}{cc} \\hline a \\\\ b & c \\end{array}";
+    let array = content(array, true).unwrap();
+    assert_eq!(array.matches("<mtd").count(), 4, "{array}");
+    assert_eq!(array.matches("border-top").count(), 2, "{array}");
+    errors(&[
+        ("\\color{notacolor} x", "`\\color` has no color `notacolor`"),
+        (
+            "a_\\bf x",
+            "`\\bf` as an argument: put it in braces, with what it is for",
+        ),
+    ]);
+}
+
+#[test]
+fn blank_lines() {
+    let rows = |tex| content(tex, true).unwrap().matches("<mtr>").count();
+    assert_eq!(rows("a % c\n\nb"), 2);
+    assert_eq!(rows("a \\\\[1em]\n\nb"), 2);
+    assert_eq!(rows("a \\\\*\n\nb"), 2);
+    assert_eq!(rows("\\newcommand{\\x}{y}\n\n\\x"), 0);
+    assert_eq!(rows("a \\\\\n\n"), 0);
+    assert!(
+        content("\\left( a\n\nb \\right)", true)
+            .unwrap_err()
+            .contains("a blank line")
+    );
+}
+
+/// Formulas of every kind, one in a line, and how they look: in the
+/// snapshot, a change to any of them shows.
+#[test]
+fn formulas() {
+    let mut out = String::new();
+    for tex in include_str!("formulas.txt").lines() {
+        let mathml = content(tex, true).unwrap_or_else(|e| format!("error: {e}"));
+        out.push_str(&format!("{tex}\n{mathml}\n\n"));
+    }
+    insta::assert_snapshot!(out);
+}
+
+/// Long input takes time and space that grow with it, and no faster.
+#[test]
+fn long_input() {
+    let start = std::time::Instant::now();
+    let length = |tex: &str| content(tex, true).unwrap().len();
+    length(&"\\,".repeat(50_000));
+    length(&format!("{}]", "\\\\[".repeat(33_000)));
+    let tags = format!("{}a{}", "&".repeat(5_000), "\\\\\\tag1".repeat(600));
+    assert!(length(&tags) < 2_000_000);
+    assert!(start.elapsed().as_secs() < 20, "{:?}", start.elapsed());
+}
+
 /// However deep, there is an answer, and not an overflow.
 #[test]
 fn deep() {
@@ -492,7 +722,7 @@ fn deep() {
         ("\\color{red}", ""),
         ("\\textstyle\\displaystyle ", ""),
         ("\\bf ", ""),
-        ("a \\over ", ""),
+        ("{a \\over ", "}"),
         ("\\sqrt[", "]x"),
         ("\\substack{", "}"),
     ] {
@@ -613,6 +843,16 @@ const PARTS: &[&str] = &[
     "\\label{a}",
     "\\genfrac",
     "\\hdotsfor{2}",
+    "\\begin{aligned}",
+    "\\end{aligned}",
+    "\\overbrace",
+    "\\mathop",
+    "\\overset",
+    "\\smash",
+    "\\choose",
+    "\\boxed{",
+    "\\rule",
+    "\\smash[b]",
     "\\'",
 ];
 

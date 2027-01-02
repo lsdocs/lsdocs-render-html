@@ -26,6 +26,8 @@ pub struct Item {
     pub shape: Shape,
     /// Whether scripts go below and above it.
     pub limits: bool,
+    /// Whether they do so within a line too.
+    pub always: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,6 +46,7 @@ impl Item {
             class,
             shape: Shape::Element(element),
             limits: false,
+            always: false,
         }
     }
 
@@ -60,6 +63,7 @@ impl Item {
             class,
             shape: Shape::Sign(text, attributes.into()),
             limits: false,
+            always: false,
         }
     }
 
@@ -69,6 +73,7 @@ impl Item {
             class,
             shape: Shape::Sign(text.into(), attributes.into()),
             limits: false,
+            always: false,
         }
     }
 
@@ -77,6 +82,7 @@ impl Item {
             class: Class::Ord,
             shape: Shape::Space(element),
             limits: false,
+            always: false,
         }
     }
 

@@ -2,7 +2,9 @@
 //!
 //! [`lex`] makes tokens and replaces macros, [`parse`] makes the pieces of
 //! the formula, and [`write`] puts TeX's spaces between them. Every command
-//! that is not known is an error: a formula never says less than its LaTeX.
+//! that is not known is an error, and no part of a formula is left out
+//! without a word. A macro holds from its definition to the end of the
+//! formula, also if a group defines it.
 
 mod lex;
 mod parse;

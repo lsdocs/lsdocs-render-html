@@ -72,6 +72,15 @@ Items marked `[ ]` under TODO are also limitations until done.
   and `content` (plain). A `custom` node with neither `content` nor
   children is an empty element and a warning, unless a plugin or the theme
   (`templates/nodes/KIND.html`) draws it.
+- A command of LaTeX that the converter does not know (`\ce`, `\SI`) is a
+  warning, and the page shows that formula's LaTeX. So is `array` with
+  columns other than `l`, `c`, `r` and `|` (`p{2em}`, `@{}`).
+- A macro that a formula defines holds to the end of that formula, also if
+  a group in it defines it. A negative space after a row (`\\[-1em]`) is
+  none: a table's rows cannot overlap.
+- Chrome does not lengthen the arrows of `\xrightarrow` and
+  `\overrightarrow` in STIX Two Math; Firefox does. It is the same for the
+  tilde of `\widetilde`.
 - As with an image, a line can break between an icon and the punctuation
   after it.
 - Printed, an admonition that folds is open in browsers with

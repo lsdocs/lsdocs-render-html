@@ -10,7 +10,7 @@ expression: html
 <meta name="readthedocs-addons-api-version" content="1">
 <script>try{var s=localStorage.getItem("lsd-scheme");if(s==="light"||s==="dark"||s==="auto")document.documentElement.setAttribute("data-lsd-scheme",s)}catch(e){}</script>
 <title>API | Test site</title>
-<link rel="stylesheet" href="_lsdocs/content.73d22977.css">
+<link rel="stylesheet" href="_lsdocs/content.e8d111ac.css">
 <link rel="stylesheet" href="_lsdocs/theme.84461924.css">
 <style>@layer lsd-base { :root { --lsd-primary-fg: #fff; --lsd-font-text: "Roboto Variable", var(--lsd-font-system); --lsd-font-code: "Roboto Mono Variable", var(--lsd-font-mono); --lsd-font-math: "STIX Two Math", math; --lsd-primary: #4051b5; --lsd-accent: #526cfe; } }</style>
 <link rel="preload" href="_lsdocs/fonts/roboto@6.0.1/roboto-latin-wght-normal.32bc7dc7.woff2" as="font" type="font/woff2" crossorigin>

@@ -212,6 +212,7 @@ pre code {
 .lsd-math-display {
   display: flex;
   align-items: center;
+  justify-content: safe center;
   margin: 0.5em 0;
   padding: 0.5em 0;
   overflow: auto hidden;
@@ -234,6 +235,16 @@ pre code {
   white-space: pre-wrap;
 }
 
+@media (max-width: 48em) {
+  .lsd-math-inline:has(> math) {
+    display: inline-flex;
+    max-width: 100%;
+    box-sizing: border-box;
+    padding: 0.5em 0;
+    margin: -0.5em 0;
+    overflow: auto hidden;
+  }
+}
 .lsd-button-row[data-align=center] {
   text-align: center;
 }
