@@ -72,11 +72,13 @@
 <title>{% block title %}{% if site.title and site.title != page.title %}{{ page.title }} | {{ site.title }}{% else %}{{ page.title }}{% endif %}{% endblock %}</title>
 <link rel="stylesheet" href="{{ asset('content.css') }}">
 <link rel="stylesheet" href="{{ asset('theme.css') }}">
-{#- In the theme's layer, so that a stylesheet of the site wins. Nothing in
-    <style> is unescaped, and only a `<` could end it. #}
-<style>@layer lsd-base { :root { --lsd-primary: {{ primary[0] | replace("<", "") | safe }}; --lsd-primary-fg: {{ primary[1] }}; --lsd-accent: {{ accent | replace("<", "") | safe }};
+{#- In the theme's layer, so that a stylesheet of the site wins. HTML entities
+    are not decoded in <style>, so the colors are written as they are, but
+    without `<`, which could end it. They are last, for what a typo in one
+    breaks. #}
+<style>@layer lsd-base { :root { --lsd-primary-fg: {{ primary[1] }};
 {%- if theme.font_text %} --lsd-font-text: "{{ theme.font_text }}", var(--lsd-font-system);{% endif %}
-{%- if theme.font_code %} --lsd-font-code: "{{ theme.font_code }}", var(--lsd-font-mono);{% endif %} } }</style>
+{%- if theme.font_code %} --lsd-font-code: "{{ theme.font_code }}", var(--lsd-font-mono);{% endif %} --lsd-primary: {{ primary[0] | replace("<", "") | safe }}; --lsd-accent: {{ accent | replace("<", "") | safe }}; } }</style>
 {%- if theme.favicon %}
 <link rel="icon" href="{{ theme.favicon | url }}">
 {%- endif %}

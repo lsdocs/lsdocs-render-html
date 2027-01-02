@@ -117,8 +117,8 @@
 //! a font of Fontsource (`fontsource:Inter@6.0.3`), a stylesheet of the
 //! project with `@font-face` rules (`fonts/mono.css`), `system`, or the
 //! name of any other font. Templates see the name to put between quotes
-//! in `font-family`, or an empty text for `system`. The stylesheets of the
-//! fonts, and a preload of the text font, are linked where the stylesheets
+//! in `font-family`, escaped for that, or an empty text for `system`. The
+//! stylesheets of the fonts, and a preload of the text font, are linked where the stylesheets
 //! of other plugins are, before them. The files go to `_lsdocs/fonts/`. A
 //! theme may ship fonts in `assets/fonts/<id>@<version>/` (`<id>.css`, its
 //! files and `LICENSE`); they are written only if a setting names them.
@@ -2101,6 +2101,11 @@ mod tests {
             "{style}"
         );
         assert!(style.contains("--lsd-accent: red/style>;"), "{style}");
+        // A typo in a color does not cost the fonts.
+        assert!(
+            style.find("-font-code") < style.find("-primary:"),
+            "{style}"
+        );
         // The first layer of a page comes first of all, so the theme's
         // stylesheet, which has their order, goes before.
         assert!(before.contains("content."), "{before}");
