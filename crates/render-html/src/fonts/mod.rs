@@ -143,13 +143,15 @@ pub(crate) fn watched(theme: &Theme, given: Option<&Json>, root: &Path) -> Vec<P
         .collect()
 }
 
-/// `name` for a text between double quotes in CSS.
+/// `name` for a text between double quotes in CSS, in a stylesheet, a
+/// `<style>` or a `style` attribute: nothing is left that HTML would escape.
 fn in_css(name: &str) -> String {
     let mut out = String::new();
     for c in name.chars() {
         match c {
-            '"' | '\\' => out.extend(['\\', c]),
-            c if c.is_control() => out.push_str(&format!("\\{:x} ", c as u32)),
+            c if c.is_control() || "\"'\\<>&/".contains(c) => {
+                out.push_str(&format!("\\{:x} ", c as u32));
+            }
             c => out.push(c),
         }
     }
@@ -262,7 +264,7 @@ mod tests {
         assert_eq!(font_files(&prepared).len(), 2);
         let html = page(&prepared);
         assert_eq!(html.matches("/fonts/a/a.").count(), 2, "{html}");
-        for setting in ["text: &quot;a&quot;, var(", "code: &quot;a&quot;, var("] {
+        for setting in ["text: \"a\", var(", "code: \"a\", var("] {
             assert!(html.contains(setting), "no {setting} in {html}");
         }
     }
@@ -325,8 +327,8 @@ mod tests {
         assert_eq!(files.len(), 38);
         let html = page(&prepared);
         for part in [
-            "text: &quot;Roboto Variable&quot;, var(",
-            "code: &quot;Roboto Mono Variable&quot;, var(",
+            "text: \"Roboto Variable\", var(",
+            "code: \"Roboto Mono Variable\", var(",
             "<link rel=\"preload\" href=\"../_lsdocs/fonts/roboto@6.0.1/roboto-latin-wght-normal.",
         ] {
             assert!(html.contains(part), "no {part} in {html}");
@@ -337,9 +339,11 @@ mod tests {
     fn names_are_escaped() {
         let prepared = prepared(Path::new("x"), json!({"font_text": "a\"b<c\\d\n"})).unwrap();
         let html = page(&prepared);
-        let text = "--lsd-font-text: &quot;a\\&quot;b&lt;c\\\\d&quot;, var(";
+        let text = r#"--lsd-font-text: "a\22 b\3c c\5c d", var("#;
         assert!(html.contains(text), "{html}");
         assert_eq!(in_css("a\nb"), "a\\a b");
+        // Nothing is left that HTML would escape.
+        assert_eq!(in_css("&<>'\"/"), r"\26 \3c \3e \27 \22 \2f ");
     }
 
     #[test]

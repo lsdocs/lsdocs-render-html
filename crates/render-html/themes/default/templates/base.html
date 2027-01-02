@@ -60,9 +60,7 @@
 } -%}
 {%- set t = labels[theme.language] or labels["en"] -%}
 <!doctype html>
-<html lang="{{ theme.language }}" data-lsd-scheme="{{ theme.scheme }}" style="--lsd-primary: {{ primary[0] }}; --lsd-primary-fg: {{ primary[1] }}; --lsd-accent: {{ accent }};
-{%- if theme.font_text %} --lsd-font-text: &quot;{{ theme.font_text }}&quot;, var(--lsd-font-system);{% endif %}
-{%- if theme.font_code %} --lsd-font-code: &quot;{{ theme.font_code }}&quot;, var(--lsd-font-mono);{% endif %}">
+<html lang="{{ theme.language }}" data-lsd-scheme="{{ theme.scheme }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -74,6 +72,13 @@
 <title>{% block title %}{% if site.title and site.title != page.title %}{{ page.title }} | {{ site.title }}{% else %}{{ page.title }}{% endif %}{% endblock %}</title>
 <link rel="stylesheet" href="{{ asset('content.css') }}">
 <link rel="stylesheet" href="{{ asset('theme.css') }}">
+{#- In the theme's layer, so that a stylesheet of the site wins. HTML entities
+    are not decoded in <style>, so the colors are written as they are, but
+    without `<`, which could end it. They are last, for what a typo in one
+    breaks. #}
+<style>@layer lsd-base { :root { --lsd-primary-fg: {{ primary[1] }};
+{%- if theme.font_text %} --lsd-font-text: "{{ theme.font_text }}", var(--lsd-font-system);{% endif %}
+{%- if theme.font_code %} --lsd-font-code: "{{ theme.font_code }}", var(--lsd-font-mono);{% endif %} --lsd-primary: {{ primary[0] | replace("<", "") | safe }}; --lsd-accent: {{ accent | replace("<", "") | safe }}; } }</style>
 {%- if theme.favicon %}
 <link rel="icon" href="{{ theme.favicon | url }}">
 {%- endif %}

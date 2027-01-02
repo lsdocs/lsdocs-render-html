@@ -494,7 +494,7 @@ mod tests {
             ("a.woff2?v=1", "url(\"N\")"),
             ("a.svg?v=1#x", "url(\"N#x\")"),
             ("a.eot?#iefix", "url(\"N?#iefix\")"),
-            ("'a.svg#x\\22 y'", "url(\"N#x\\\"y\")"),
+            ("'a.svg#x\\22 y'", "url(\"N#x\\22 y\")"),
         ] {
             let css = format!("@font-face{{font-family:A;src:url({url})}}");
             let sheet = Stylesheet::read(&css).unwrap();
