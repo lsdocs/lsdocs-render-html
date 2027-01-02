@@ -178,6 +178,7 @@ pub mod assets;
 mod body;
 mod code;
 pub mod fonts;
+pub mod math;
 pub mod search;
 pub mod theme;
 pub mod versions;
