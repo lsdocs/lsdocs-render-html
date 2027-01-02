@@ -40,6 +40,25 @@ async function write(text, element) {
         }
     }
 }
+/**
+ * The code in `code`, without the newline at its end. Of a session (`pycon`,
+ * `console`), only what was typed: no prompts and no output, so that it runs.
+ */
+export function codeText(code) {
+    const has = (node, name) => node.classList?.contains(name) ?? false;
+    const isSession = (node) => has(node, "hl-prompt") || [...node.childNodes].some(isSession);
+    const typed = (node) => {
+        const nodes = [...node.childNodes];
+        if (has(node, "hl-prompt"))
+            return "";
+        return nodes.length ? nodes.map(typed).join("") : (node.textContent ?? "");
+    };
+    // What was printed is in none of the highlighter's elements.
+    const text = isSession(code)
+        ? [...code.childNodes].filter((node) => has(node, "hl-source")).map(typed).join("")
+        : (code.textContent ?? "");
+    return text.replace(/\n$/, "");
+}
 /** Defines `<lsd-copy>`. */
 export function define() {
     if (customElements.get("lsd-copy"))
@@ -91,7 +110,7 @@ export function define() {
             };
             abort.signal.addEventListener("abort", () => clearTimeout(timer));
             button.addEventListener("click", () => {
-                const text = (pre.textContent ?? "").replace(/\n$/, "");
+                const text = codeText(pre.querySelector("code") ?? pre);
                 write(text, pre).then(() => abort.signal.aborted || show(label("copied"), true), () => abort.signal.aborted || show(label("copy_failed"), false));
             }, { signal: abort.signal });
         }

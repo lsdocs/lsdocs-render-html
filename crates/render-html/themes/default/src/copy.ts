@@ -39,6 +39,33 @@ async function write(text: string, element: Element): Promise<void> {
   }
 }
 
+/** What {@link codeText} reads of a node. */
+interface Piece {
+  readonly childNodes: Iterable<Piece>;
+  readonly textContent: string | null;
+  readonly classList?: { contains(name: string): boolean };
+}
+
+/**
+ * The code in `code`, without the newline at its end. Of a session (`pycon`,
+ * `console`), only what was typed: no prompts and no output, so that it runs.
+ */
+export function codeText(code: Piece): string {
+  const has = (node: Piece, name: string): boolean => node.classList?.contains(name) ?? false;
+  const isSession = (node: Piece): boolean =>
+    has(node, "hl-prompt") || [...node.childNodes].some(isSession);
+  const typed = (node: Piece): string => {
+    const nodes = [...node.childNodes];
+    if (has(node, "hl-prompt")) return "";
+    return nodes.length ? nodes.map(typed).join("") : (node.textContent ?? "");
+  };
+  // What was printed is in none of the highlighter's elements.
+  const text = isSession(code)
+    ? [...code.childNodes].filter((node) => has(node, "hl-source")).map(typed).join("")
+    : (code.textContent ?? "");
+  return text.replace(/\n$/, "");
+}
+
 /** Defines `<lsd-copy>`. */
 export function define(): void {
   if (customElements.get("lsd-copy")) return;
@@ -97,7 +124,7 @@ export function define(): void {
         button.addEventListener(
           "click",
           () => {
-            const text = (pre.textContent ?? "").replace(/\n$/, "");
+            const text = codeText(pre.querySelector("code") ?? pre);
             write(text, pre).then(
               () => abort.signal.aborted || show(label("copied"), true),
               () => abort.signal.aborted || show(label("copy_failed"), false),

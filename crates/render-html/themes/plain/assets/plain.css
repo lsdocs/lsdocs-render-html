@@ -332,6 +332,12 @@ img {
   font-weight: 600;
 }
 
+.hl-prompt {
+  color: var(--hl-comment);
+  font-style: normal;
+  user-select: none;
+}
+
 .lsd-toc {
   background: var(--soft);
   border: 1px solid var(--border);

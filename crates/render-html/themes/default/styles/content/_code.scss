@@ -121,3 +121,5 @@ lsd-copy { display: block; position: relative; margin-block: 0 1em; }
 .hl-entity.hl-name.hl-tag { color: var(--lsd-hl-tag); }
 .hl-variable.hl-parameter { color: var(--lsd-hl-param); }
 .hl-markup.hl-heading { color: var(--lsd-hl-keyword); font-weight: 700; }
+// Of a session: not part of a selection, so that what is copied runs.
+.hl-prompt { color: var(--lsd-hl-comment); font-style: normal; user-select: none; }

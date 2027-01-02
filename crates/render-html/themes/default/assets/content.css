@@ -425,6 +425,12 @@
     color: var(--lsd-hl-keyword);
     font-weight: 700;
   }
+
+  .hl-prompt {
+    color: var(--lsd-hl-comment);
+    font-style: normal;
+    user-select: none;
+  }
   .lsd-table {
     margin: 0 0 1em;
     overflow-x: auto;

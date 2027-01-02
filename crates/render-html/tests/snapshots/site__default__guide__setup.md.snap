@@ -10,7 +10,7 @@ expression: html
 <meta name="readthedocs-addons-api-version" content="1">
 <script>try{var s=localStorage.getItem("lsd-scheme");if(s==="light"||s==="dark"||s==="auto")document.documentElement.setAttribute("data-lsd-scheme",s)}catch(e){}</script>
 <title>Setup | Test site</title>
-<link rel="stylesheet" href="../_lsdocs/content.e8d111ac.css">
+<link rel="stylesheet" href="../_lsdocs/content.cfe9adbc.css">
 <link rel="stylesheet" href="../_lsdocs/theme.84461924.css">
 <style>@layer lsd-base { :root { --lsd-primary-fg: #fff; --lsd-font-text: "Roboto Variable", var(--lsd-font-system); --lsd-font-code: "Roboto Mono Variable", var(--lsd-font-mono); --lsd-font-math: "STIX Two Math", math; --lsd-primary: #4051b5; --lsd-accent: #526cfe; } }</style>
 <link rel="preload" href="../_lsdocs/fonts/roboto@6.0.1/roboto-latin-wght-normal.32bc7dc7.woff2" as="font" type="font/woff2" crossorigin>
@@ -18,7 +18,7 @@ expression: html
 <link rel="stylesheet" href="../_lsdocs/fonts/roboto-mono@6.0.1/roboto-mono.886e7c0b.css">
 <link rel="stylesheet" href="../_lsdocs/fonts/stix-two-math@6.0.0/stix-two-math.0b91d583.css">
 
-<script type="importmap">{"imports":{"../_lsdocs/js/copy.js":"../_lsdocs/js/copy.40b662e7.js","../_lsdocs/js/labels.js":"../_lsdocs/js/labels.ac59fc81.js","../_lsdocs/js/lines.js":"../_lsdocs/js/lines.31adddef.js","../_lsdocs/js/main.js":"../_lsdocs/js/main.ab54e397.js","../_lsdocs/js/menu.js":"../_lsdocs/js/menu.be3f4507.js","../_lsdocs/js/palette.js":"../_lsdocs/js/palette.87e930d9.js","../_lsdocs/js/search-worker.js":"../_lsdocs/js/search-worker.44f87d98.js","../_lsdocs/js/search.js":"../_lsdocs/js/search.44dfbb00.js","../_lsdocs/js/state.js":"../_lsdocs/js/state.73863860.js","../_lsdocs/js/tabs.js":"../_lsdocs/js/tabs.2cca5b7a.js","../_lsdocs/js/toc.js":"../_lsdocs/js/toc.d3cc4376.js","../_lsdocs/js/vendor/signals-core.mjs":"../_lsdocs/js/vendor/signals-core.a8fd2fea.mjs","../_lsdocs/js/versions.js":"../_lsdocs/js/versions.9a319003.js"}}</script>
+<script type="importmap">{"imports":{"../_lsdocs/js/copy.js":"../_lsdocs/js/copy.0a502243.js","../_lsdocs/js/labels.js":"../_lsdocs/js/labels.ac59fc81.js","../_lsdocs/js/lines.js":"../_lsdocs/js/lines.31adddef.js","../_lsdocs/js/main.js":"../_lsdocs/js/main.ab54e397.js","../_lsdocs/js/menu.js":"../_lsdocs/js/menu.be3f4507.js","../_lsdocs/js/palette.js":"../_lsdocs/js/palette.87e930d9.js","../_lsdocs/js/search-worker.js":"../_lsdocs/js/search-worker.44f87d98.js","../_lsdocs/js/search.js":"../_lsdocs/js/search.44dfbb00.js","../_lsdocs/js/state.js":"../_lsdocs/js/state.73863860.js","../_lsdocs/js/tabs.js":"../_lsdocs/js/tabs.2cca5b7a.js","../_lsdocs/js/toc.js":"../_lsdocs/js/toc.d3cc4376.js","../_lsdocs/js/vendor/signals-core.mjs":"../_lsdocs/js/vendor/signals-core.a8fd2fea.mjs","../_lsdocs/js/versions.js":"../_lsdocs/js/versions.9a319003.js"}}</script>
 <script type="application/json" id="lsd-labels">{"copied": "Copied to clipboard", "copy": "Copy to clipboard", "copy_failed": "Copy failed", "scheme": "Color scheme", "scheme_auto": "System", "scheme_dark": "Dark", "scheme_light": "Light", "search": "Search", "search_close": "Close", "search_failed": "Search is unavailable", "search_many": "{count} results", "search_none": "No results", "search_one": "1 result", "search_placeholder": "Search the site", "version": "Version"}</script>
 <script type="module" src="../_lsdocs/js/main.ab54e397.js"></script>
 </head>
